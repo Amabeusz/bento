@@ -861,6 +861,27 @@ private func singleScreenWorld() -> World {
     guard case .tiled = w.snapshot().placements[2] else { Issue.record("not tiled"); return }
 }
 
+@Test func dialogOverAppOnHiddenWorkspaceDoesNotTakeFocus() {
+    let w = singleScreenWorld()
+    w.addWindow(window(1, on: M1, app: "Safari"))
+    _ = w.perform(.workspace(2))
+    w.addWindow(window(2, on: M1))
+    w.addWindow(window(3, on: M1))
+    w.addWindow(window(4, on: M1, app: "Safari", isDialog: true))
+    #expect(parkedRect(w.snapshot().placements[4]) != nil)
+    #expect(w.snapshot().focused == 3)
+    #expect(w.perform(.moveFocus(.left)) == [.focusWindow(2)])
+    #expect(w.snapshot().visibleWorkspace == [1: 2])
+    _ = w.perform(.workspace(1))
+    #expect(w.snapshot().focused == 4)
+}
+
+@Test func windowAddedBeforeAnyMonitorIsKnownStillTakesFocus() {
+    let w = World(config: try! parseConfig(defaultConfigText))
+    w.addWindow(window(1, on: M1))
+    #expect(w.snapshot().focused == 1)
+}
+
 @Test func rememberedWindowReturnsToItsWorkspace() {
     let w = makeWorld()
     w.remember([WindowMemory(id: 1, app: "Ghostty", workspace: 5)])

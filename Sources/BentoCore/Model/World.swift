@@ -186,6 +186,8 @@ public final class World {
         }
         if saved != nil, isHidden(n) {
             history.append(w.id)
+        } else if let home = workspaceOf[w.id], home != n, isHidden(home) {
+            history.insert(w.id, at: history.firstIndex { workspaceOf[$0] == home } ?? history.endIndex)
         } else {
             focus(w.id)
         }
