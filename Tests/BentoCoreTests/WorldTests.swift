@@ -174,6 +174,49 @@ private func parkedRect(_ p: Placement?) -> Rect? {
         #expect(w.snapshot().bars[2]?[0].icons == [])
     }
 
+    @Test func iconTargetIsMostRecentWindowOfAppOnWorkspace() {
+        let w = makeWorld()
+        w.addWindow(window(5, on: M1))
+        w.addWindow(window(7, on: M1))
+        w.addWindow(window(8, on: M1))
+        w.addWindow(window(3, on: M1, app: "Safari"))
+        w.addWindow(window(9, on: M2))
+        w.externalFocus(8)
+        w.externalFocus(7)
+        w.externalFocus(3)
+        w.externalFocus(9)
+        #expect(w.overview(on: 1).map(\.id) == [5, 7, 8, 3])
+        #expect(w.snapshot().bars[1]?[0].icons == [5, 3])
+        #expect(w.iconTarget(5) == 7)
+    }
+
+    @Test func iconTargetOfUnknownWindowIsItself() {
+        let w = makeWorld()
+        w.addWindow(window(5, on: M1))
+        #expect(w.iconTarget(42) == 42)
+    }
+
+    @Test func iconTargetOnHiddenWorkspaceShowsItAndFocuses() {
+        let w = makeWorld()
+        w.addWindow(window(2, on: M2, app: "Safari"))
+        w.externalFocus(2)
+        _ = w.perform(.workspace(3))
+        w.addWindow(window(5, on: M2))
+        w.addWindow(window(7, on: M2))
+        w.addWindow(window(8, on: M2))
+        w.externalFocus(8)
+        w.externalFocus(7)
+        _ = w.perform(.workspace(1))
+        #expect(w.snapshot().visibleWorkspace[2] == 1)
+        #expect(w.overview(on: 2).filter { $0.workspace == 3 }.map(\.id) == [5, 7, 8])
+        let icon = w.snapshot().bars[2]?.first { $0.number == 3 }?.icons.first
+        #expect(icon == 5)
+        w.externalFocus(w.iconTarget(5))
+        let s = w.snapshot()
+        #expect(s.visibleWorkspace[2] == 3)
+        #expect(s.focused == 7)
+    }
+
     @Test func badgeIconsOffInConfig() {
         var config = try! parseConfig(defaultConfigText)
         config.barIcons = false

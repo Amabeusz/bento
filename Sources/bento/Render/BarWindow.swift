@@ -63,6 +63,7 @@ private final class WorkspaceStrip: NSView {
         }
     }
     var onSelect: (Int) -> Void = { _ in }
+    var onPick: (WindowID) -> Void = { _ in }
     var icon: (WindowID) -> NSImage? = { _ in nil }
 
     private var cells: [NSRect] {
@@ -73,14 +74,26 @@ private final class WorkspaceStrip: NSView {
         }
     }
 
+    private func iconRects(in cell: NSRect, of badge: WorkspaceBadge) -> [NSRect] {
+        let x = cell.minX + style.height / 3 + style.label(badge.number, color: style.text).size().width + 5
+        return badge.icons.indices.map { i in
+            NSRect(x: x + Double(i) * (style.iconSize + 2), y: cell.minY, width: style.iconSize + 2, height: cell.height)
+        }
+    }
+
     override var mouseDownCanMoveWindow: Bool { false }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func mouseDown(with event: NSEvent) {
         let x = convert(event.locationInWindow, from: nil).x
-        guard let index = cells.firstIndex(where: { $0.minX <= x && x < $0.maxX }) else { return }
-        onSelect(badges[index].number)
+        let rects = cells
+        guard let index = rects.firstIndex(where: { $0.minX <= x && x < $0.maxX }) else { return }
+        let badge = badges[index]
+        if let hit = zip(badge.icons, iconRects(in: rects[index], of: badge)).first(where: { $0.1.minX <= x && x < $0.1.maxX }) {
+            return onPick(hit.0)
+        }
+        onSelect(badge.number)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -105,13 +118,10 @@ private final class WorkspaceStrip: NSView {
                 text.draw(at: NSPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2))
                 continue
             }
-            var x = rect.minX + cell / 3
-            text.draw(at: NSPoint(x: x, y: rect.midY - size.height / 2))
-            x += size.width + 5
-            for id in badge.icons {
+            text.draw(at: NSPoint(x: rect.minX + cell / 3, y: rect.midY - size.height / 2))
+            for (id, hit) in zip(badge.icons, iconRects(in: rect, of: badge)) {
                 icon(id)?.draw(in: NSRect(
-                    x: x, y: rect.midY - style.iconSize / 2, width: style.iconSize, height: style.iconSize))
-                x += style.iconSize + 2
+                    x: hit.minX, y: rect.midY - style.iconSize / 2, width: style.iconSize, height: style.iconSize))
             }
         }
         if error != nil {
@@ -130,7 +140,7 @@ private final class BarPanel {
     private let strip = WorkspaceStrip()
     private var frame: NSRect = .zero
 
-    init(onSelect: @escaping (Int) -> Void, icon: @escaping (WindowID) -> NSImage?) {
+    init(onSelect: @escaping (Int) -> Void, onPick: @escaping (WindowID) -> Void, icon: @escaping (WindowID) -> NSImage?) {
         panel = NSPanel(
             contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -141,6 +151,7 @@ private final class BarPanel {
         panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false
         strip.onSelect = onSelect
+        strip.onPick = onPick
         strip.icon = icon
         glass.contentView = strip
         panel.contentView = glass
@@ -170,10 +181,12 @@ private final class BarPanel {
 final class BarManager {
     private var panels: [MonitorID: BarPanel] = [:]
     private let onSelect: (Int) -> Void
+    private let onPick: (WindowID) -> Void
     private let icon: (WindowID) -> NSImage?
 
-    init(onSelect: @escaping (Int) -> Void, icon: @escaping (WindowID) -> NSImage?) {
+    init(onSelect: @escaping (Int) -> Void, onPick: @escaping (WindowID) -> Void, icon: @escaping (WindowID) -> NSImage?) {
         self.onSelect = onSelect
+        self.onPick = onPick
         self.icon = icon
     }
 
@@ -193,7 +206,7 @@ final class BarManager {
                       w: width, h: height))
             else { continue }
             live.insert(monitor.id)
-            let panel = panels[monitor.id] ?? BarPanel(onSelect: onSelect, icon: icon)
+            let panel = panels[monitor.id] ?? BarPanel(onSelect: onSelect, onPick: onPick, icon: icon)
             panels[monitor.id] = panel
             panel.configure(frame: frame, badges: badges, style: style, error: error)
         }

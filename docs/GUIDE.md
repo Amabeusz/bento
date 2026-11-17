@@ -139,6 +139,8 @@ general {
 
 ### Workspace island
 
+Clicking a workspace number switches to that workspace; clicking an app icon focuses that app's most recently used window on that workspace, switching to it if needed.
+
 ```ini
 bar {
     icons = true                  # app icons next to the workspace number; false = numbers only

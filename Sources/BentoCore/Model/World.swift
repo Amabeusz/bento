@@ -233,6 +233,11 @@ public final class World {
         }
     }
 
+    public func iconTarget(_ id: WindowID) -> WindowID {
+        guard let app = windows[id]?.app, let n = workspaceOf[id] else { return id }
+        return history.first { workspaceOf[$0] == n && windows[$0]?.app == app } ?? id
+    }
+
     public func perform(_ a: Action) -> [SideEffect] {
         focusedMonitor = currentMonitor?.id
         switch a {

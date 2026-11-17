@@ -55,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var shown: LayoutSnapshot?
     private lazy var bars = BarManager(
         onSelect: { [weak self] number in self?.selectWorkspace(number) },
+        onPick: { [weak self] id in
+            guard let self, let world else { return }
+            pickFromOverview(world.iconTarget(id))
+        },
         icon: { [weak self] id in
             self?.tracker?.window(id).flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
         })
