@@ -403,7 +403,8 @@ public final class World {
 
     private func moveFocus(_ dir: Direction) -> [SideEffect] {
         guard let current = currentMonitor, let n = visible[current.id] else { return [] }
-        if let id = focused, let next = trees[n]?.neighbor(of: id, dir, area: area(of: n), gapsIn: config.gapsIn) {
+        if let id = focused, let next = trees[n]?.neighbor(of: id, dir, area: area(of: n), gapsIn: config.gapsIn)
+            ?? tile(fromFloating: id, toward: dir, on: n) {
             focus(next)
             return [.focusWindow(next)]
         }
@@ -411,6 +412,13 @@ public final class World {
             return cycleMonitor(from: current, by: dir == .down ? 1 : -1)
         }
         return adjacentWorkspace(dir, on: current).map { goTo($0, focusing: nil) } ?? []
+    }
+
+    private func tile(fromFloating id: WindowID, toward dir: Direction, on n: Int) -> WindowID? {
+        guard workspaceOf[id] == n, let frame = floating[id] else { return nil }
+        let tiles = (trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn) ?? [:]).sorted { $0.key < $1.key }
+        return overviewNeighbor(from: 0, in: [frame] + tiles.map(\.value), toward: dir).map { tiles[$0 - 1].key }
+            ?? history.first { trees[n]?.contains($0) == true }
     }
 
     private func cycleMonitor(from current: MonitorInfo, by step: Int) -> [SideEffect] {

@@ -665,6 +665,50 @@ private func parkedRect(_ p: Placement?) -> Rect? {
 
 private let leftExternal = MonitorInfo(id: 2, frame: Rect(x: -2560, y: 0, w: 2560, h: 1440), usable: Rect(x: -2560, y: 25, w: 2560, h: 1415), isBuiltin: false)
 
+private func twoTilesAndAFloatingWindowInTheMiddle() -> World {
+    let w = singleScreenWorld()
+    w.addWindow(window(1, on: M1))
+    w.addWindow(window(2, on: M1))
+    w.addWindow(WindowInfo(id: 3, app: "Calculator", title: "", isDialog: true, frame: Rect(x: 556, y: 357, w: 400, h: 300)))
+    return w
+}
+
+@Test func arrowFromFloatingWindowGoesToTheTileInThatDirection() {
+    let w = twoTilesAndAFloatingWindowInTheMiddle()
+    #expect(w.perform(.moveFocus(.left)) == [.focusWindow(1)])
+    w.externalFocus(3)
+    #expect(w.perform(.moveFocus(.right)) == [.focusWindow(2)])
+    #expect(w.snapshot().focused == 2)
+}
+
+@Test func arrowFromFloatingWindowWithNoTileThatWayGoesToTheLastUsedTile() {
+    let w = twoTilesAndAFloatingWindowInTheMiddle()
+    #expect(w.perform(.moveFocus(.up)) == [.focusWindow(2)])
+    w.externalFocus(1)
+    w.externalFocus(3)
+    #expect(w.perform(.moveFocus(.down)) == [.focusWindow(1)])
+}
+
+@Test func arrowFromFloatingWindowAloneOnItsWorkspaceStillSwitchesWorkspace() {
+    let w = singleScreenWorld()
+    w.addWindow(window(1, on: M1))
+    _ = w.perform(.workspace(2))
+    w.addWindow(window(2, on: M1, app: "Calculator", isDialog: true))
+    #expect(w.perform(.moveFocus(.left)) == [.focusWindow(1)])
+    #expect(w.snapshot().visibleWorkspace == [1: 1])
+}
+
+@Test func arrowDoesNotStartFromAFloatingWindowOnAnotherMonitor() {
+    let w = makeTwoExternalWorld()
+    w.addWindow(window(1, on: E1))
+    w.addWindow(window(2, on: E1))
+    _ = w.perform(.moveFocus(.left))
+    w.remember([WindowMemory(id: 3, app: "Calculator", workspace: 2)])
+    w.addWindow(window(3, on: M2, app: "Calculator", isDialog: true))
+    #expect(w.snapshot().focused == 3)
+    #expect(w.perform(.moveFocus(.right)) == [])
+}
+
 private func externalLeftOfMacBookWithWindowsOnOneAndThree() -> World {
     var config = try! parseConfig(defaultConfigText)
     config.barEnabled = false
