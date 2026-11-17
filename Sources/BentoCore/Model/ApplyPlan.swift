@@ -3,7 +3,7 @@ public struct ApplyPlan {
 
     public init() {}
 
-    public mutating func writes(for snapshot: LayoutSnapshot) -> [WindowID: Rect] {
+    public mutating func writes(for snapshot: LayoutSnapshot) -> [(key: WindowID, value: Rect)] {
         var targets: [WindowID: Rect] = [:]
         for (id, placement) in snapshot.placements {
             switch placement {
@@ -12,7 +12,7 @@ public struct ApplyPlan {
         }
         let changed = targets.filter { written[$0.key] != $0.value }
         written = targets
-        return changed
+        return changed.sorted { $0.key < $1.key }
     }
 
     public mutating func invalidate(_ id: WindowID) {

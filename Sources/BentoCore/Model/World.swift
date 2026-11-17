@@ -289,9 +289,11 @@ public final class World {
         }
     }
 
-    public func setFloatingFrame(_ id: WindowID, _ r: Rect) {
-        guard let f = floating[id] else { return }
+    @discardableResult
+    public func setFloatingFrame(_ id: WindowID, _ r: Rect) -> Bool {
+        guard let f = floating[id], !isParked(r, monitors: monitors) else { return false }
         floating[id] = clamped(r, from: f)
+        return true
     }
 
     private func clamped(_ r: Rect, from old: Rect) -> Rect {

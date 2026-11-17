@@ -255,8 +255,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let s = world.snapshot()
         switch s.placements[id] {
         case .floating(let r) where r != frame:
-            world.setFloatingFrame(id, frame)
-            applyLayout()
+            if world.setFloatingFrame(id, frame) {
+                applyLayout()
+            } else {
+                applier.place(id, r)
+            }
         case .tiled(let r) where applier.needsRestore(id, frame: frame, target: r),
              .parked(let r) where applier.needsRestore(id, frame: frame, target: r):
             animator.finish()

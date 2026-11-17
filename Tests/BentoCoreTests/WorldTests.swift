@@ -492,6 +492,17 @@ private func parkedRect(_ p: Placement?) -> Rect? {
         #expect(w.snapshot().placements[1] == .floating(Rect(x: 300, y: 200, w: 80, h: 40)))
     }
 
+    @Test func floatingWindowDraggedOffScreenWithItsParentKeepsItsFrame() {
+        let w = singleScreenWorld()
+        w.addWindow(window(1, on: M1))
+        let dialog = window(2, on: M1, app: "DBeaver", isDialog: true)
+        w.addWindow(dialog)
+        w.setFloatingFrame(2, Rect(x: 953, y: 1067, w: 400, h: 300))
+        #expect(w.snapshot().placements[2] == .floating(dialog.frame))
+        w.setFloatingFrame(2, Rect(x: 600, y: 300, w: 400, h: 300))
+        #expect(w.snapshot().placements[2] == .floating(Rect(x: 600, y: 300, w: 400, h: 300)))
+    }
+
     @Test func addingKnownWindowIsNoOp() {
         let w = makeWorld()
         w.addWindow(window(1, on: M1))
