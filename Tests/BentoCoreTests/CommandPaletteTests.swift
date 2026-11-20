@@ -20,10 +20,11 @@ private func ids(_ list: [PaletteCommand]) -> [String] { list.map(\.id) }
             #expect(titles.contains("Move window \(d)"))
         }
         for t in ["Move workspace to other monitor", "Toggle split", "Toggle fullscreen", "Toggle floating", "Close window",
-                  "Grow window", "Shrink window", "Window overview", "Clipboard history", "Settings…", "Pause tiling",
+                  "Grow window", "Shrink window", "Window overview", "Clipboard history", "Settings…", "Auto-tiling", "Pause Bento",
                   "Keep Awake", "Launch at login", "Clear clipboard history", "Quit Bento"] {
             #expect(titles.contains(t), "\(t)")
         }
+        #expect(!titles.contains("Pause tiling"))
         #expect(!titles.contains("Reload config"))
         #expect(!titles.contains("Open config"))
         #expect(Set(ids(list)).count == list.count)

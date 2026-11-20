@@ -1123,3 +1123,105 @@ private func closeOn(_ n: Int, _ id: WindowID, app: String = "Claude", in w: Wor
     w.addWindow(window(2, on: M2, app: "Claude"), at: 11)
     #expect(workspace(of: 2, in: w) == 1)
 }
+
+@Test func disablingTilingKeepsWindowsWhereTheyAre() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.addWindow(window(2, on: M2))
+    w.addWindow(window(3, on: M2, isDialog: true))
+    let before = w.snapshot().placements
+    w.setTiling(false)
+    let after = w.snapshot().placements
+    #expect(!w.isTiling)
+    #expect(after[1] == .floating(before[1].flatMap(tiledRect)!))
+    #expect(after[2] == .floating(before[2].flatMap(tiledRect)!))
+    #expect(after[3] == before[3])
+}
+
+@Test func newWindowWithTilingOffKeepsOwnFrame() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.setTiling(false)
+    w.addWindow(window(2, on: M2))
+    let s = w.snapshot()
+    #expect(s.placements[1] == .floating(area2))
+    #expect(s.placements[2] == .floating(window(2, on: M2).frame))
+    #expect(s.focused == 2)
+}
+
+@Test func workspacesWorkWithTilingOff() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.setTiling(false)
+    _ = w.perform(.workspace(2))
+    #expect(parkedRect(w.snapshot().placements[1]) != nil)
+    w.addWindow(window(2, on: M2))
+    _ = w.perform(.workspace(1))
+    var s = w.snapshot()
+    #expect(s.placements[1] == .floating(area2))
+    #expect(parkedRect(s.placements[2]) != nil)
+    _ = w.perform(.moveToWorkspace(2))
+    #expect(workspace(of: 1, in: w) == 2)
+    _ = w.perform(.workspace(2))
+    s = w.snapshot()
+    #expect(s.placements[1] == .floating(area2))
+    #expect(s.placements[2] == .floating(window(2, on: M2).frame))
+}
+
+@Test func movedWindowStaysWithTilingOff() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.setTiling(false)
+    let r = Rect(x: 1700, y: 200, w: 800, h: 600)
+    #expect(w.setFloatingFrame(1, r))
+    #expect(w.snapshot().placements[1] == .floating(r))
+    _ = w.perform(.resizeActive(dx: 50, dy: 50))
+    #expect(w.snapshot().placements[1] == .floating(Rect(x: 1700, y: 200, w: 850, h: 650)))
+}
+
+@Test func enablingTilingRetilesWindows() {
+    let reference = makeWorld()
+    reference.addWindow(window(1, on: M2))
+    reference.addWindow(window(2, on: M2))
+    reference.addWindow(window(3, on: M2, isDialog: true))
+
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.addWindow(window(3, on: M2, isDialog: true))
+    let dialog = w.snapshot().placements[3]
+    w.setTiling(false)
+    w.addWindow(window(2, on: M2))
+    w.setFloatingFrame(1, Rect(x: 1700, y: 200, w: 800, h: 600))
+    w.setFloatingFrame(3, Rect(x: 1800, y: 300, w: 400, h: 300))
+    w.setTiling(true)
+    let s = w.snapshot()
+    #expect(w.isTiling)
+    #expect(s.placements[1] == reference.snapshot().placements[1])
+    #expect(s.placements[2] == reference.snapshot().placements[2])
+    #expect(s.placements[3] == dialog)
+}
+
+@Test func moveFocusWithTilingOffUsesFrames() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.addWindow(window(2, on: M2))
+    w.setTiling(false)
+    w.setFloatingFrame(1, Rect(x: 3400, y: 100, w: 500, h: 400))
+    w.setFloatingFrame(2, Rect(x: 1600, y: 100, w: 500, h: 400))
+    #expect(w.snapshot().focused == 2)
+    #expect(w.perform(.moveFocus(.right)) == [.focusWindow(1)])
+    #expect(w.perform(.moveFocus(.left)) == [.focusWindow(2)])
+
+    _ = w.perform(.moveFocus(.right))
+    _ = w.perform(.toggleFloating)
+    _ = w.perform(.moveWindow(.right))
+    #expect(workspace(of: 1, in: w) == 2)
+    #expect(w.snapshot().placements[1] == .floating(Rect(x: 3400, y: 100, w: 500, h: 400)))
+    w.setTiling(true)
+    #expect(w.snapshot().placements[1] == .tiled(area2))
+}
+
+private func tiledRect(_ p: Placement) -> Rect? {
+    if case .tiled(let r) = p { return r }
+    return nil
+}

@@ -112,6 +112,8 @@ public final class World {
     private var remembered: [WindowID: WindowMemory] = [:]
     private var recentlyClosed: [(app: String, workspace: Int, at: Double)] = []
     public static let reopenTime = 5.0
+    private var free: [WindowID: Rect]?
+    public var isTiling: Bool { free == nil }
 
     public init(config: Config) {
         self.config = config
@@ -158,6 +160,17 @@ public final class World {
         }
     }
 
+    public func setTiling(_ on: Bool) {
+        guard on != isTiling else { return }
+        guard !on else { return free = nil }
+        var frames: [WindowID: Rect] = [:]
+        for n in World.allWorkspaces {
+            guard let home = homeMonitor(of: n) else { continue }
+            frames.merge(layoutFrames(of: n, on: home)) { a, _ in a }
+        }
+        free = frames
+    }
+
     public func remember(_ entries: [WindowMemory]) {
         remembered = Dictionary(entries.map { ($0.id, $0) }) { _, last in last }
     }
@@ -184,6 +197,7 @@ public final class World {
         } else {
             insertTiled(w.id, into: n)
         }
+        if free != nil { free?[w.id] = floating[w.id] ?? w.frame }
         if saved != nil, isHidden(n) {
             history.append(w.id)
         } else if let home = workspaceOf[w.id], home != n, isHidden(home) {
@@ -200,6 +214,7 @@ public final class World {
         windows[id] = nil
         workspaceOf[id] = nil
         floating[id] = nil
+        free?[id] = nil
         history.removeAll { $0 == id }
         if focused == id { focused = lastFocused(in: n) }
     }
@@ -216,6 +231,7 @@ public final class World {
         workspaceOf[new.id] = n
         trees[n]?.replace(old, with: new.id)
         floating[new.id] = floating.removeValue(forKey: old)
+        if let f = free?.removeValue(forKey: old) { free?[new.id] = f }
         if fullscreen.remove(old) != nil { fullscreen.insert(new.id) }
         history = history.map { $0 == old ? new.id : $0 }
         if focused == old { focused = new.id }
@@ -262,7 +278,9 @@ public final class World {
             return moveWindow(dir)
         case .resizeActive(let dx, let dy):
             guard let id = focused, let n = workspaceOf[id] else { return [] }
-            if let f = floating[id] {
+            if let f = free?[id] {
+                free?[id] = clamped(Rect(x: f.x, y: f.y, w: f.w + dx, h: f.h + dy), from: f)
+            } else if let f = floating[id] {
                 floating[id] = clamped(Rect(x: f.x, y: f.y, w: f.w + dx, h: f.h + dy), from: f)
             } else {
                 trees[n]?.resize(id, dx: dx, dy: dy, area: area(of: n), gapsIn: config.gapsIn)
@@ -277,7 +295,7 @@ public final class World {
             if fullscreen.remove(id) == nil { fullscreen.insert(id) }
             return []
         case .toggleFloating:
-            guard let id = focused, let n = workspaceOf[id], let w = windows[id] else { return [] }
+            guard isTiling, let id = focused, let n = workspaceOf[id], let w = windows[id] else { return [] }
             if floating.removeValue(forKey: id) != nil {
                 insertTiled(id, into: n)
             } else {
@@ -298,8 +316,12 @@ public final class World {
 
     @discardableResult
     public func setFloatingFrame(_ id: WindowID, _ r: Rect) -> Bool {
-        guard let f = floating[id], !isParked(r, monitors: monitors) else { return false }
-        floating[id] = clamped(r, from: f)
+        guard let f = free?[id] ?? floating[id], !isParked(r, monitors: monitors) else { return false }
+        if free != nil {
+            free?[id] = clamped(r, from: f)
+        } else {
+            floating[id] = clamped(r, from: f)
+        }
         return true
     }
 
@@ -329,7 +351,7 @@ public final class World {
                 let isFullscreen = fullscreen.contains(id)
                 placements[id] =
                     if !shown { .parked(parkFrame(for: frame, on: home, monitors: monitors)) }
-                    else if floating[id] != nil && !isFullscreen { .floating(frame) }
+                    else if (free != nil || floating[id] != nil) && !isFullscreen { .floating(frame) }
                     else { .tiled(frame) }
             }
         }
@@ -364,7 +386,7 @@ public final class World {
         let tiles = trees[n]?.frames(in: area, gapsIn: config.gapsIn) ?? [:]
         var frames: [WindowID: Rect] = [:]
         for (id, ws) in workspaceOf where ws == n {
-            frames[id] = fullscreen.contains(id) ? area : floating[id] ?? tiles[id] ?? area
+            frames[id] = fullscreen.contains(id) ? area : free?[id] ?? floating[id] ?? tiles[id] ?? area
         }
         return frames
     }
@@ -408,8 +430,9 @@ public final class World {
 
     private func moveFocus(_ dir: Direction) -> [SideEffect] {
         guard let current = currentMonitor, let n = visible[current.id] else { return [] }
-        if let id = focused, let next = trees[n]?.neighbor(of: id, dir, area: area(of: n), gapsIn: config.gapsIn)
-            ?? tile(fromFloating: id, toward: dir, on: n) {
+        if let id = focused, let next = isTiling
+            ? trees[n]?.neighbor(of: id, dir, area: area(of: n), gapsIn: config.gapsIn) ?? tile(fromFloating: id, toward: dir, on: n)
+            : freeNeighbor(of: id, toward: dir, on: n) {
             focus(next)
             return [.focusWindow(next)]
         }
@@ -424,6 +447,12 @@ public final class World {
         let tiles = (trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn) ?? [:]).sorted { $0.key < $1.key }
         return overviewNeighbor(from: 0, in: [frame] + tiles.map(\.value), toward: dir).map { tiles[$0 - 1].key }
             ?? history.first { trees[n]?.contains($0) == true }
+    }
+
+    private func freeNeighbor(of id: WindowID, toward dir: Direction, on n: Int) -> WindowID? {
+        guard workspaceOf[id] == n, let free, let frame = free[id] else { return nil }
+        let others = free.filter { $0.key != id && workspaceOf[$0.key] == n }.sorted { $0.key < $1.key }
+        return overviewNeighbor(from: 0, in: [frame] + others.map(\.value), toward: dir).map { others[$0 - 1].key }
     }
 
     private func cycleMonitor(from current: MonitorInfo, by step: Int) -> [SideEffect] {
@@ -447,7 +476,7 @@ public final class World {
 
     private func moveWindow(_ dir: Direction) -> [SideEffect] {
         guard let id = focused, let n = workspaceOf[id], let current = currentMonitor else { return [] }
-        if let next = trees[n]?.neighbor(of: id, dir, area: area(of: n), gapsIn: config.gapsIn) {
+        if isTiling, let next = trees[n]?.neighbor(of: id, dir, area: area(of: n), gapsIn: config.gapsIn) {
             trees[n]?.swap(id, next)
             return []
         }
@@ -473,6 +502,9 @@ public final class World {
             }
         } else {
             insertTiled(id, into: n)
+        }
+        if let f = free?[id], let target = frameMonitor(of: n), target.id != source?.id {
+            free?[id] = relocate(f, from: source, to: target)
         }
     }
 
@@ -516,7 +548,7 @@ public final class World {
     private func placeOverItsApp(_ w: WindowInfo) {
         guard let parent = history.first(where: { $0 != w.id && windows[$0]?.app == w.app && floating[$0] == nil }),
               let n = workspaceOf[parent], let home = homeMonitor(of: n),
-              let p = trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn)[parent]
+              let p = free?[parent] ?? trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn)[parent]
         else { return }
         workspaceOf[w.id] = n
         let centered = Rect(x: p.center.x - w.frame.w / 2, y: p.center.y - w.frame.h / 2, w: w.frame.w, h: w.frame.h)
@@ -574,6 +606,7 @@ public final class World {
             let source = frameMonitor(of: n)
             for (w, ws) in workspaceOf where ws == n {
                 if let f = floating[w] { floating[w] = relocate(f, from: source, to: target) }
+                if let f = free?[w] { free?[w] = relocate(f, from: source, to: target) }
             }
         }
         visible[id] = n

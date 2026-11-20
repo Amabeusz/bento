@@ -1,5 +1,5 @@
 public enum AppCommand: String, Sendable, CaseIterable {
-    case settings, togglePause, keepAwake, launchAtLogin, clearClipboard, quit
+    case settings, toggleTiling, pauseBento, keepAwake, launchAtLogin, clearClipboard, quit
 }
 
 public enum PaletteTarget: Equatable, Sendable {
@@ -55,7 +55,8 @@ public func paletteCommands(binds: [KeyBind]) -> [PaletteCommand] {
     }
     list += [
         PaletteCommand(id: "app:settings", title: "Settings…", symbol: "gearshape", target: .app(.settings)),
-        PaletteCommand(id: "app:togglePause", title: "Pause tiling", symbol: "pause.circle", target: .app(.togglePause)),
+        PaletteCommand(id: "app:toggleTiling", title: "Auto-tiling", symbol: "rectangle.split.2x2", target: .app(.toggleTiling)),
+        PaletteCommand(id: "app:pauseBento", title: "Pause Bento", symbol: "pause.circle", target: .app(.pauseBento)),
         PaletteCommand(id: "app:keepAwake", title: "Keep Awake", symbol: "cup.and.saucer", target: .app(.keepAwake)),
         PaletteCommand(id: "app:launchAtLogin", title: "Launch at login", symbol: "power", target: .app(.launchAtLogin)),
         PaletteCommand(id: "app:clearClipboard", title: "Clear clipboard history", symbol: "clipboard", target: .app(.clearClipboard)),

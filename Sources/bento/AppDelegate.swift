@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let loader = ConfigLoader()
     var world: World?
     private(set) var isPaused = false
+    private var autoTiling = true
 
     private let configURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".config/bento/bento.conf")
@@ -40,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         commands: { [weak self] in paletteCommands(binds: self?.loader.current.keyBinds ?? []) },
         isOn: { [weak self] command in
             switch command.target {
+            case .app(.toggleTiling): self?.autoTiling ?? false
             case .app(.keepAwake): self?.keepAwake.isOn ?? false
             case .app(.launchAtLogin): SMAppService.mainApp.status == .enabled
             default: false
@@ -152,6 +154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let tracker else { return }
         restoreParkedWindows()
         let world = World(config: loader.current)
+        world.setTiling(autoTiling)
         world.setMonitors(monitorInfos())
         world.remember(workspaceMemory.load())
         tracker.managedWindows.sorted { $0.id < $1.id }.forEach { world.addWindow($0.info) }
@@ -388,17 +391,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func managedWindow(at p: Point, in s: LayoutSnapshot) -> (id: WindowID, frame: Rect, isFloating: Bool)? {
-        var floating: [(WindowID, Rect)] = []
-        var tiled: [(WindowID, Rect)] = []
-        for (id, placement) in s.placements {
-            switch placement {
-            case .floating(let r) where r.contains(p): floating.append((id, r))
-            case .tiled(let r) where r.contains(p): tiled.append((id, r))
-            default: break
-            }
+        windowHit(at: p, in: s) {
+            let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            return list.compactMap { ($0[kCGWindowNumber as String] as? NSNumber)?.uint32Value }
         }
-        if let f = floating.first(where: { $0.0 == s.focused }) ?? floating.first { return (f.0, f.1, true) }
-        return (tiled.first { $0.0 == s.focused } ?? tiled.first).map { ($0.0, $0.1, false) }
     }
 
     private func restoreParkedWindows() {
@@ -474,7 +470,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         screenRecordingItem?.isHidden = CGPreflightScreenCaptureAccess()
         menu.addItem(screenRecordingItem!)
         menu.addItem(.separator())
-        menu.addItem(item(isPaused ? "Resume Tiling" : "Pause Tiling", #selector(togglePause),
+        let tiling = item("Auto-Tiling", #selector(toggleAutoTiling), symbol: "rectangle.split.2x2")
+        tiling.state = autoTiling ? .on : .off
+        menu.addItem(tiling)
+        menu.addItem(item(isPaused ? "Resume Bento" : "Pause Bento", #selector(togglePause),
                             symbol: isPaused ? "play.circle" : "pause.circle"))
         let awake = item("Keep Awake", #selector(toggleKeepAwake), symbol: "cup.and.saucer")
         awake.state = keepAwake.isOn ? .on : .off
@@ -513,6 +512,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuItem.isEnabled = false
         menuItem.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         return menuItem
+    }
+
+    @objc private func toggleAutoTiling() {
+        autoTiling.toggle()
+        world?.setTiling(autoTiling)
+        applyLayout(animated: true)
+        refreshMenu()
     }
 
     @objc private func togglePause() {
@@ -659,7 +665,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             run(world.perform(action))
             applyLayout(animated: true)
         case .app(.settings): openSettings()
-        case .app(.togglePause): togglePause()
+        case .app(.toggleTiling): toggleAutoTiling()
+        case .app(.pauseBento): togglePause()
         case .app(.keepAwake): toggleKeepAwake()
         case .app(.launchAtLogin): toggleLaunchAtLogin()
         case .app(.clearClipboard): clearClipboard()
