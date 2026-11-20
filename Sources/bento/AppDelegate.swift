@@ -8,7 +8,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let loader = ConfigLoader()
     var world: World?
     private(set) var isPaused = false
-    private var autoTiling = true
+    private let statePath = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("bento/state.json").path
+    private lazy var state = AppState.load(path: statePath)
+    private var autoTiling: Bool { state.autoTiling }
 
     private let configURL = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent(".config/bento/bento.conf")
@@ -92,7 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         clipboard.start()
         writeDefaultConfigIfMissing()
         reloadFromDisk()
-        if loader.current.keepAwakeOnLaunch { toggleKeepAwake() }
+        if state.keepAwake || loader.current.keepAwakeOnLaunch { toggleKeepAwake() }
         watcher = ConfigWatcher(url: configURL) { [weak self] in self?.configDidChange() }
 
         if !CGPreflightScreenCaptureAccess() { CGRequestScreenCaptureAccess() }
@@ -515,7 +518,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func toggleAutoTiling() {
-        autoTiling.toggle()
+        state.autoTiling.toggle()
+        state.save(path: statePath)
         world?.setTiling(autoTiling)
         applyLayout(animated: true)
         refreshMenu()
@@ -603,6 +607,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func toggleKeepAwake() {
         keepAwake.toggle()
+        state.keepAwake = keepAwake.isOn
+        state.save(path: statePath)
         statusItem?.button?.image = keepAwake.isOn ? Self.awakeBarIcon : Self.barIcon
         refreshMenu()
     }
