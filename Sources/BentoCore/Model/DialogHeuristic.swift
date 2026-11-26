@@ -3,5 +3,5 @@ public func looksLikeDialog(subrole: String?, resizable: Bool, hasFullscreenButt
 }
 
 public func looksLikePopup(subrole: String?, hasWindowButtons: Bool) -> Bool {
-    subrole == "AXUnknown" && !hasWindowButtons
+    (subrole == "AXUnknown" || subrole == "AXDialog") && !hasWindowButtons
 }

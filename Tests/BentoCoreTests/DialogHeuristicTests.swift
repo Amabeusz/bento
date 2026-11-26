@@ -26,9 +26,13 @@ import Testing
     #expect(looksLikePopup(subrole: "AXUnknown", hasWindowButtons: false))
 }
 
+@Test func buttonlessDialogWindowIsAPopup() {
+    #expect(looksLikePopup(subrole: "AXDialog", hasWindowButtons: false))
+}
+
 @Test func windowsWithButtonsOrAWindowSubroleAreNotPopups() {
     #expect(!looksLikePopup(subrole: "AXUnknown", hasWindowButtons: true))
     #expect(!looksLikePopup(subrole: "AXStandardWindow", hasWindowButtons: true))
+    #expect(!looksLikePopup(subrole: "AXStandardWindow", hasWindowButtons: false))
     #expect(!looksLikePopup(subrole: "AXDialog", hasWindowButtons: true))
-    #expect(!looksLikePopup(subrole: "AXDialog", hasWindowButtons: false))
 }
