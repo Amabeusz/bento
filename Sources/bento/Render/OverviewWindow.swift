@@ -1,6 +1,7 @@
 import AppKit
 import BentoCore
 @preconcurrency import ScreenCaptureKit
+import VideoToolbox
 
 struct OverviewScreen {
     let monitor: MonitorInfo
@@ -16,6 +17,8 @@ final class OverviewManager {
     private var panels: [OverviewPanel] = []
     private var slots: [(panel: Int, thumb: Int, rect: Rect)] = []
     private var selection: Int?
+    private var streams: [ThumbnailStream] = []
+    private var generation = 0
 
     init(onPick: @escaping (WindowID) -> Void, icon: @escaping (WindowID) -> NSImage?, title: @escaping (WindowID) -> String?) {
         self.onPick = onPick
@@ -51,6 +54,9 @@ final class OverviewManager {
     }
 
     func close() {
+        generation += 1
+        streams.forEach { $0.stop() }
+        streams = []
         panels.forEach { $0.close() }
         panels = []
         slots = []
@@ -88,10 +94,13 @@ final class OverviewManager {
     private func capture() {
         guard CGPreflightScreenCaptureAccess() else { return }
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        let wanted = Set(slots.map { panels[$0.panel].view.thumbnails[$0.thumb].item.id })
+        let thumbs = slots.map { panels[$0.panel].view.thumbnails[$0.thumb] }
+        let wanted = Set(thumbs.map(\.item.id))
+        let generation = generation
         Task { [weak self] in
             guard let content = try? await SCShareableContent.current else { return }
-            for window in content.windows where wanted.contains(window.windowID) {
+            let windows = content.windows.filter { wanted.contains($0.windowID) }
+            for window in windows {
                 let configuration = SCStreamConfiguration()
                 configuration.width = max(1, Int(window.frame.width * scale))
                 configuration.height = max(1, Int(window.frame.height * scale))
@@ -101,10 +110,58 @@ final class OverviewManager {
                 configuration.ignoreShadowsSingleWindow = true
                 let image = try? await SCScreenshotManager.captureImage(
                     contentFilter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration)
-                guard let self, let image else { continue }
+                guard let self, self.generation == generation else { return }
+                guard let image else { continue }
                 self.panels.forEach { $0.view.setImage(image, for: window.windowID) }
             }
+            guard let self, self.generation == generation else { return }
+            for window in windows {
+                guard let thumb = thumbs.first(where: { $0.item.id == window.windowID }) else { continue }
+                let configuration = SCStreamConfiguration()
+                configuration.width = max(1, Int(thumb.rect.w * scale))
+                configuration.height = max(1, Int(thumb.rect.h * scale))
+                configuration.minimumFrameInterval = CMTime(value: 1, timescale: 10)
+                configuration.pixelFormat = kCVPixelFormatType_32BGRA
+                configuration.queueDepth = 3
+                configuration.scalesToFit = true
+                configuration.showsCursor = false
+                configuration.ignoreShadowsSingleWindow = true
+                let stream = ThumbnailStream(window: window, configuration: configuration) { [weak self] id, image in
+                    guard let self, self.generation == generation else { return }
+                    self.panels.forEach { $0.view.setImage(image, for: id) }
+                }
+                streams.append(stream)
+                stream.start()
+            }
         }
+    }
+}
+
+private final class ThumbnailStream: NSObject, SCStreamOutput, @unchecked Sendable {
+    private let id: WindowID
+    private let stream: SCStream
+    private let onFrame: @MainActor (WindowID, CGImage) -> Void
+
+    init(window: SCWindow, configuration: SCStreamConfiguration, onFrame: @escaping @MainActor (WindowID, CGImage) -> Void) {
+        id = window.windowID
+        stream = SCStream(filter: SCContentFilter(desktopIndependentWindow: window), configuration: configuration, delegate: nil)
+        self.onFrame = onFrame
+        super.init()
+        try? stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: .main)
+    }
+
+    func start() { stream.startCapture { _ in } }
+    func stop() { stream.stopCapture { _ in } }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen,
+              let info = (CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
+              let status = info[.status] as? Int, SCFrameStatus(rawValue: status) == .complete,
+              let pixels = sampleBuffer.imageBuffer else { return }
+        var image: CGImage?
+        VTCreateCGImageFromCVPixelBuffer(pixels, options: nil, imageOut: &image)
+        guard let image else { return }
+        MainActor.assumeIsolated { onFrame(id, image) }
     }
 }
 
@@ -174,9 +231,9 @@ private final class OverviewView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     func setImage(_ image: CGImage, for id: WindowID) {
-        guard thumbnails.contains(where: { $0.item.id == id }) else { return }
+        guard let t = thumbnails.first(where: { $0.item.id == id }) else { return }
         images[id] = image
-        needsDisplay = true
+        setNeedsDisplay(rect(t).insetBy(dx: -1, dy: -1))
     }
 
     override func mouseDown(with event: NSEvent) {
