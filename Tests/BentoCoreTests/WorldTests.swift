@@ -1030,6 +1030,10 @@ private func singleScreenWorld() -> World {
     #expect(makeWorld().perform(.overview) == [.toggleOverview])
 }
 
+@Test func workspaceOverviewActionTogglesWorkspaceOverview() {
+    #expect(makeWorld().perform(.workspaceOverview) == [.toggleWorkspaceOverview])
+}
+
 @Test func clipboardActionTogglesClipboard() {
     #expect(makeWorld().perform(.clipboard) == [.toggleClipboard])
 }

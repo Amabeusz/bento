@@ -38,7 +38,7 @@ final class Effects {
             process.executableURL = URL(fileURLWithPath: "/usr/bin/open")
             process.arguments = terminalOpenArguments(app: app, home: NSHomeDirectory())
             try? process.run()
-        case .toggleOverview, .toggleClipboard, .togglePalette:
+        case .toggleOverview, .toggleWorkspaceOverview, .toggleClipboard, .togglePalette:
             break
         }
     }

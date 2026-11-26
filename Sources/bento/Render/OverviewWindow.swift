@@ -9,45 +9,72 @@ struct OverviewScreen {
     let items: [OverviewItem]
 }
 
+enum OverviewPick: Equatable {
+    case window(WindowID)
+    case workspace(Int)
+}
+
 @MainActor
 final class OverviewManager {
     private let onPick: (WindowID) -> Void
+    private let onPickWorkspace: (Int) -> Void
     private let icon: (WindowID) -> NSImage?
     private let title: (WindowID) -> String?
     private var panels: [OverviewPanel] = []
-    private var slots: [(panel: Int, thumb: Int, rect: Rect)] = []
+    private var slots: [(panel: Int, rect: Rect, local: Rect, pick: OverviewPick)] = []
     private var selection: Int?
     private var streams: [ThumbnailStream] = []
     private var generation = 0
+    private(set) var showsWorkspaces = false
 
-    init(onPick: @escaping (WindowID) -> Void, icon: @escaping (WindowID) -> NSImage?, title: @escaping (WindowID) -> String?) {
+    init(onPick: @escaping (WindowID) -> Void, onPickWorkspace: @escaping (Int) -> Void,
+         icon: @escaping (WindowID) -> NSImage?, title: @escaping (WindowID) -> String?) {
         self.onPick = onPick
+        self.onPickWorkspace = onPickWorkspace
         self.icon = icon
         self.title = title
     }
 
     var isOpen: Bool { !panels.isEmpty }
 
-    func show(_ screens: [OverviewScreen], focused: WindowID?) {
+    func show(_ screens: [OverviewScreen], focused: WindowID?, workspaces: Bool) {
         close()
+        showsWorkspaces = workspaces
         for (p, screen) in screens.enumerated() {
             let m = screen.monitor
-            let local = Rect(x: m.usable.x - m.frame.x, y: m.usable.y - m.frame.y, w: m.usable.w, h: m.usable.h).inset(by: 40)
-            let rects = overviewGrid(sizes: screen.items.map(\.frame), in: local, gap: 30, label: OverviewView.labelHeight)
-            let thumbs = zip(screen.items, rects).map { item, rect in
-                Thumbnail(item: item, rect: rect, icon: icon(item.id), title: title(item.id) ?? "")
+            let local = Rect(x: m.usable.x - m.frame.x, y: m.usable.y - m.frame.y, w: m.usable.w, h: m.usable.h)
+                .inset(by: workspaces ? 16 : 40)
+            let thumbs: [Thumbnail]
+            let cells: [WorkspaceTile]
+            let picks: [(Rect, OverviewPick)]
+            if workspaces {
+                cells = workspaceOverviewTiles(screen.items, screen: m.usable, in: local, gap: 12)
+                thumbs = cells.flatMap(\.items).map { Thumbnail(item: $0, rect: $0.frame, icon: icon($0.id), title: title($0.id) ?? "") }
+                picks = cells.map { ($0.rect, .workspace($0.workspace)) }
+            } else {
+                let rects = overviewGrid(sizes: screen.items.map(\.frame), in: local, gap: 30, label: OverviewView.labelHeight)
+                thumbs = zip(screen.items, rects).map { item, rect in
+                    Thumbnail(item: item, rect: rect, icon: icon(item.id), title: title(item.id) ?? "")
+                }
+                cells = []
+                picks = thumbs.map { ($0.rect, .window($0.item.id)) }
             }
-            for (t, r) in rects.enumerated() {
-                slots.append((p, t, Rect(x: r.x + m.frame.x, y: r.y + m.frame.y, w: r.w, h: r.h)))
+            for (r, pick) in picks {
+                slots.append((p, Rect(x: r.x + m.frame.x, y: r.y + m.frame.y, w: r.w, h: r.h), r, pick))
             }
-            let panel = OverviewPanel(frame: screen.frame, thumbnails: thumbs)
-            panel.view.onClick = { [weak self] id in self?.finish(id) }
+            let panel = OverviewPanel(frame: screen.frame, thumbnails: thumbs, cells: cells)
+            panel.view.onClick = { [weak self] pick in self?.finish(pick) }
             panel.view.onKey = { [weak self] code in self?.key(code) ?? false }
             panels.append(panel)
         }
         let mouse = panels.firstIndex { $0.frame.contains(NSEvent.mouseLocation) }
-        selection = slots.firstIndex { panels[$0.panel].view.thumbnails[$0.thumb].item.id == focused }
-            ?? slots.firstIndex { $0.panel == mouse } ?? slots.indices.first
+        let focusedWorkspace = panels.flatMap(\.view.thumbnails).first { $0.item.id == focused }?.item.workspace
+        selection = slots.firstIndex { slot in
+            switch slot.pick {
+            case .window(let id): id == focused
+            case .workspace(let n): n == focusedWorkspace
+            }
+        } ?? slots.firstIndex { $0.panel == mouse } ?? slots.indices.first
         mouse.map { panels[$0].makeKey() } ?? panels.first?.makeKey()
         showSelection()
         capture()
@@ -63,9 +90,13 @@ final class OverviewManager {
         selection = nil
     }
 
-    private func finish(_ id: WindowID?) {
+    private func finish(_ pick: OverviewPick?) {
         close()
-        if let id { onPick(id) }
+        switch pick {
+        case .window(let id): onPick(id)
+        case .workspace(let n): onPickWorkspace(n)
+        case nil: break
+        }
     }
 
     private func key(_ code: UInt16) -> Bool {
@@ -74,7 +105,7 @@ final class OverviewManager {
         case 53:
             finish(nil)
         case 36, 76, 49:
-            finish(selection.map { panels[slots[$0].panel].view.thumbnails[slots[$0].thumb].item.id })
+            finish(selection.map { slots[$0].pick })
         default:
             guard let dir = directions[code] else { return false }
             if let s = selection, let next = overviewNeighbor(from: s, in: slots.map(\.rect), toward: dir) {
@@ -87,14 +118,14 @@ final class OverviewManager {
 
     private func showSelection() {
         for (p, panel) in panels.enumerated() {
-            panel.view.selected = selection.flatMap { slots[$0].panel == p ? slots[$0].thumb : nil }
+            panel.view.selected = selection.flatMap { slots[$0].panel == p ? slots[$0].local : nil }
         }
     }
 
     private func capture() {
         guard CGPreflightScreenCaptureAccess() else { return }
         let scale = NSScreen.screens.map(\.backingScaleFactor).max() ?? 2
-        let thumbs = slots.map { panels[$0.panel].view.thumbnails[$0.thumb] }
+        let thumbs = panels.flatMap(\.view.thumbnails)
         let wanted = Set(thumbs.map(\.item.id))
         let generation = generation
         Task { [weak self] in
@@ -182,7 +213,7 @@ private final class OverviewPanel {
     let view: OverviewView
     let frame: NSRect
 
-    init(frame: NSRect, thumbnails: [Thumbnail]) {
+    init(frame: NSRect, thumbnails: [Thumbnail], cells: [WorkspaceTile]) {
         self.frame = frame
         panel = KeyPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
@@ -191,7 +222,7 @@ private final class OverviewPanel {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .transient, .ignoresCycle]
         panel.isReleasedWhenClosed = false
-        view = OverviewView(frame: NSRect(origin: .zero, size: frame.size), thumbnails: thumbnails)
+        view = OverviewView(frame: NSRect(origin: .zero, size: frame.size), thumbnails: thumbnails, cells: cells)
         panel.contentView = view
         panel.setFrame(frame, display: true)
         panel.orderFrontRegardless()
@@ -212,15 +243,17 @@ private final class OverviewPanel {
 private final class OverviewView: NSView {
     static let labelHeight = 28.0
     let thumbnails: [Thumbnail]
-    var onClick: ((WindowID?) -> Void)?
+    let cells: [WorkspaceTile]
+    var onClick: ((OverviewPick?) -> Void)?
     var onKey: ((UInt16) -> Bool)?
-    var selected: Int? {
+    var selected: Rect? {
         didSet { if selected != oldValue { needsDisplay = true } }
     }
     private var images: [WindowID: CGImage] = [:]
 
-    init(frame: NSRect, thumbnails: [Thumbnail]) {
+    init(frame: NSRect, thumbnails: [Thumbnail], cells: [WorkspaceTile]) {
         self.thumbnails = thumbnails
+        self.cells = cells
         super.init(frame: frame)
     }
 
@@ -238,24 +271,38 @@ private final class OverviewView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         let p = convert(event.locationInWindow, from: nil)
-        onClick?(thumbnails.first { rect($0).contains(p) }?.item.id)
+        if let t = thumbnails.first(where: { rect($0).contains(p) }) {
+            onClick?(.window(t.item.id))
+        } else {
+            onClick?(cells.first { ns($0.rect).contains(p) }.map { .workspace($0.workspace) })
+        }
     }
 
     override func keyDown(with event: NSEvent) {
         if onKey?(event.keyCode) != true { super.keyDown(with: event) }
     }
 
-    private func rect(_ t: Thumbnail) -> NSRect {
-        NSRect(x: t.rect.x, y: t.rect.y, width: t.rect.w, height: t.rect.h)
+    private func rect(_ t: Thumbnail) -> NSRect { ns(t.rect) }
+
+    private func ns(_ r: Rect) -> NSRect {
+        NSRect(x: r.x, y: r.y, width: r.w, height: r.h)
     }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.black.withAlphaComponent(0.6).setFill()
         bounds.fill()
         NSGraphicsContext.current?.imageInterpolation = .high
-        for (i, t) in thumbnails.enumerated() {
+        for cell in cells {
+            let path = NSBezierPath(roundedRect: ns(cell.rect), xRadius: 10, yRadius: 10)
+            NSColor.white.withAlphaComponent(0.08).setFill()
+            path.fill()
+            NSColor.white.withAlphaComponent(0.2).setStroke()
+            path.stroke()
+        }
+        let radius = cells.isEmpty ? 10.0 : 6.0
+        for t in thumbnails {
             let r = rect(t)
-            let clip = NSBezierPath(roundedRect: r, xRadius: 10, yRadius: 10)
+            let clip = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
             NSGraphicsContext.saveGraphicsState()
             clip.addClip()
             if let image = images[t.item.id] {
@@ -263,16 +310,34 @@ private final class OverviewView: NSView {
             } else {
                 drawPlaceholder(t, in: r)
             }
+            if !cells.isEmpty { drawLabel(t, inside: r) }
             NSGraphicsContext.restoreGraphicsState()
-            if i == selected {
-                let ring = NSBezierPath(roundedRect: r.insetBy(dx: -5, dy: -5), xRadius: 14, yRadius: 14)
-                ring.lineWidth = 4
-                NSColor.controlAccentColor.setStroke()
-                ring.stroke()
+            if cells.isEmpty {
+                drawBadge(t.item.workspace, at: r)
+                drawLabel(t, above: r)
             }
-            drawBadge(t.item.workspace, at: r)
-            drawLabel(t, above: r)
         }
+        for cell in cells { drawBadge(cell.workspace, at: ns(cell.rect)) }
+        if let selected {
+            let ring = NSBezierPath(roundedRect: ns(selected).insetBy(dx: -5, dy: -5), xRadius: 14, yRadius: 14)
+            ring.lineWidth = 4
+            NSColor.controlAccentColor.setStroke()
+            ring.stroke()
+        }
+    }
+
+    private func drawLabel(_ t: Thumbnail, inside r: NSRect) {
+        let strip = 20.0, side = 14.0
+        guard r.width >= 60, r.height >= strip * 2 else { return }
+        NSColor.black.withAlphaComponent(0.55).setFill()
+        NSRect(x: r.minX, y: r.minY, width: r.width, height: strip).fill()
+        t.icon?.draw(in: NSRect(x: r.minX + 4, y: r.minY + (strip - side) / 2, width: side, height: side),
+                     from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        let style = NSMutableParagraphStyle()
+        style.lineBreakMode = .byTruncatingTail
+        NSAttributedString(string: t.title, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.white, .paragraphStyle: style,
+        ]).draw(in: NSRect(x: r.minX + side + 8, y: r.minY + 3, width: r.width - side - 12, height: 15))
     }
 
     private func drawLabel(_ t: Thumbnail, above r: NSRect) {

@@ -38,6 +38,7 @@ private let catalog: [(title: String, actions: [ShortcutAction])] = [
         + [ShortcutAction(title: "Move workspace to other monitor", dispatcher: "movecurrentworkspacetomonitor")]),
     ("Tools", [
         ShortcutAction(title: "Window overview", dispatcher: "overview"),
+        ShortcutAction(title: "Workspace overview", dispatcher: "workspaceoverview"),
         ShortcutAction(title: "Clipboard history", dispatcher: "clipboard"),
         ShortcutAction(title: "Command palette", dispatcher: "palette"),
         ShortcutAction(title: "Open terminal", dispatcher: "terminal"),

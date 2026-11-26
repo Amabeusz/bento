@@ -2,6 +2,7 @@
 
 - [Shortcuts](#shortcuts)
 - [Window overview](#window-overview)
+- [Workspace overview](#workspace-overview)
 - [Clipboard history](#clipboard-history)
 - [Keep Awake](#keep-awake)
 - [The menu bar menu](#the-menu-bar-menu)
@@ -50,6 +51,7 @@
 | <kbd>mod</kbd> <kbd>Return</kbd> | new terminal window — Terminal by default, pick another app in Settings → Behavior → Terminal (`general:terminal`) |
 | <kbd>mod</kbd> <kbd>Space</kbd> | command palette with Bento's commands |
 | <kbd>F3</kbd> (Mission Control key) / <kbd>⌃</kbd> <kbd>↑</kbd> | [window overview](#window-overview) |
+| <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>↑</kbd> | [workspace overview](#workspace-overview) |
 | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | [clipboard history](#clipboard-history) |
 
 The command palette and clipboard history don't work while tiling is paused.
@@ -60,19 +62,29 @@ The command palette and clipboard history don't work while tiling is paused.
 > ```ini
 > bind = , mission_control, overview
 > bind = CTRL, up, overview
+> bind = CTRL SUPER, up, workspaceoverview
 > bind = SUPER SHIFT, c, clipboard
 > bind = $mod, space, palette
 > ```
 
 ## Window overview
 
-<kbd>F3</kbd> or <kbd>⌃</kbd> <kbd>↑</kbd> shows the windows of all workspaces on every display.
+<kbd>F3</kbd> or <kbd>⌃</kbd> <kbd>↑</kbd> shows the windows of all workspaces on every display. Thumbnails are live while the overview is open.
 
 - arrows — select a window (also on the other display)
 - <kbd>Return</kbd> / <kbd>Space</kbd> / click — go to the window
 - <kbd>Esc</kbd> / <kbd>F3</kbd> / click on the background — close
 
 Thumbnails need the Screen Recording permission. Trackpad gestures still open the system Mission Control.
+
+## Workspace overview
+
+<kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>↑</kbd> shows every non-empty workspace of each display as a small screen with its windows where they are, live — handy for keeping an eye on several long-running sessions at once.
+
+- arrows — select a workspace (also on the other display)
+- <kbd>Return</kbd> / <kbd>Space</kbd> / click on the workspace — go to that workspace
+- click on a window — go to that window
+- <kbd>Esc</kbd> / <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>↑</kbd> / click on the background — close
 
 ## Clipboard history
 

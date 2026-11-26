@@ -22,7 +22,7 @@ Bento tiles your windows automatically, gives you 10 keyboard-driven workspaces 
 - **10 workspaces** — switch with <kbd>⌃⌥</kbd> <kbd>1</kbd>…<kbd>9</kbd>, without macOS Spaces and without disabling SIP
 - **Workspace island** — workspace numbers with app icons under the menu bar
 - **Looks good** — gradient borders, smooth animations, gaps
-- **Window overview** — every window on every display, on <kbd>F3</kbd>
+- **Window overview** — every window on every display, live, on <kbd>F3</kbd>; all workspaces at once on <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>↑</kbd>
 - **Clipboard history** — text, images and files, with search and pinning; passwords are masked and never saved to disk
 - **Keep Awake** — stop the Mac from sleeping, one click in the menu
 - **Hyprland-style config** — a plain text file that reloads on save, or a Settings window if you prefer clicking
@@ -71,6 +71,7 @@ Requires macOS 14 (Sonoma) or later on Apple Silicon. Liquid Glass panels on mac
 | <kbd>mod</kbd> <kbd>Return</kbd> | new terminal window |
 | <kbd>mod</kbd> <kbd>Space</kbd> | command palette |
 | <kbd>F3</kbd> or <kbd>⌃</kbd> <kbd>↑</kbd> | overview of all windows |
+| <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>↑</kbd> | overview of all workspaces |
 | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | clipboard history |
 | <kbd>mod</kbd> + drag | move (left button) / resize (right button) |
 

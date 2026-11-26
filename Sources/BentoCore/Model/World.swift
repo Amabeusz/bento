@@ -89,6 +89,7 @@ public enum SideEffect: Equatable, Sendable {
     case focusNothing
     case warpCursor(Point)
     case toggleOverview
+    case toggleWorkspaceOverview
     case toggleClipboard
     case togglePalette
     case openTerminal(String)
@@ -305,6 +306,8 @@ public final class World {
             return []
         case .overview:
             return [.toggleOverview]
+        case .workspaceOverview:
+            return [.toggleWorkspaceOverview]
         case .clipboard:
             return [.toggleClipboard]
         case .palette:

@@ -171,6 +171,7 @@ private func action(dispatcher: String, argument: String, _ line: Int) throws(Co
     case "togglefloating": return .toggleFloating
     case "killactive": return .killActive
     case "overview": return .overview
+    case "workspaceoverview": return .workspaceOverview
     case "clipboard": return .clipboard
     case "palette": return .palette
     case "terminal": return .terminal

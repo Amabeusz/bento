@@ -43,6 +43,7 @@ public func paletteCommands(binds: [KeyBind]) -> [PaletteCommand] {
         act("grow", "Grow window", "plus.square", .resizeActive(dx: 50, dy: 50)),
         act("shrink", "Shrink window", "minus.square", .resizeActive(dx: -50, dy: -50)),
         act("overview", "Window overview", "square.grid.3x3", .overview),
+        act("workspaceoverview", "Workspace overview", "rectangle.grid.3x2", .workspaceOverview),
         act("clipboard", "Clipboard history", "doc.on.clipboard", .clipboard),
         act("terminal", "Open terminal", "terminal", .terminal),
     ]

@@ -100,6 +100,7 @@ bind = $mod, q, killactive
 bind = $mod, return, terminal
 bind = , mission_control, overview
 bind = CTRL, up, overview
+bind = CTRL SUPER, up, workspaceoverview
 bind = SUPER SHIFT, c, clipboard
 bind = $mod, space, palette
 

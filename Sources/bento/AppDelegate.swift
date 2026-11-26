@@ -69,6 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         })
     private lazy var overview = OverviewManager(
         onPick: { [weak self] id in self?.pickFromOverview(id) },
+        onPickWorkspace: { [weak self] n in self?.selectWorkspace(n) },
         icon: { [weak self] id in
             self?.tracker?.window(id).flatMap { NSRunningApplication(processIdentifier: $0.pid)?.icon }
         },
@@ -199,7 +200,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for effect in list {
             switch effect {
             case .focusWindow, .focusNothing: noteFocusDisturbance()
-            case .toggleOverview: toggleOverview()
+            case .toggleOverview: toggleOverview(workspaces: false)
+            case .toggleWorkspaceOverview: toggleOverview(workspaces: true)
             case .toggleClipboard: clipboardPanel.isOpen ? clipboardPanel.close() : clipboardPanel.show()
             case .togglePalette: commandPalette.isOpen ? commandPalette.close() : commandPalette.show()
             default: break
@@ -208,11 +210,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func toggleOverview() {
-        guard !overview.isOpen, let world else { return overview.close() }
+    private func toggleOverview(workspaces: Bool) {
+        guard let world, !(overview.isOpen && overview.showsWorkspaces == workspaces) else { return overview.close() }
         overview.show(monitorInfos().compactMap { m in
             appKitFrame(m.frame).map { OverviewScreen(monitor: m, frame: $0, items: world.overview(on: m.id)) }
-        }, focused: world.snapshot().focused)
+        }, focused: world.snapshot().focused, workspaces: workspaces)
     }
 
     private func pickFromOverview(_ id: WindowID) {

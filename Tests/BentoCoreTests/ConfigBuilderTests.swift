@@ -174,6 +174,10 @@ import Testing
     #expect(try parseConfig(defaultConfigText).keyBinds.contains(KeyBind(mods: [.ctrl], key: "up", action: .overview)))
 }
 
+@Test func workspaceOverviewBindsToCtrlCmdUpByDefault() throws {
+    #expect(try parseConfig(defaultConfigText).keyBinds.contains(KeyBind(mods: [.ctrl, .cmd], key: "up", action: .workspaceOverview)))
+}
+
 @Test func clipboardDispatcherBinds() throws {
     let bind = KeyBind(mods: [.cmd, .shift], key: "c", action: .clipboard)
     #expect(try parseConfig("bind = SUPER SHIFT, c, clipboard").keyBinds == [bind])

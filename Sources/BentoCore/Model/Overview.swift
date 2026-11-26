@@ -38,6 +38,31 @@ public func overviewGrid(sizes: [Rect], in area: Rect, gap: Double, label: Doubl
     }
 }
 
+public struct WorkspaceTile: Equatable, Sendable {
+    public var workspace: Int
+    public var rect: Rect
+    public var items: [OverviewItem]
+
+    public init(workspace: Int, rect: Rect, items: [OverviewItem]) {
+        self.workspace = workspace
+        self.rect = rect
+        self.items = items
+    }
+}
+
+public func workspaceOverviewTiles(_ items: [OverviewItem], screen: Rect, in area: Rect, gap: Double) -> [WorkspaceTile] {
+    var order: [Int] = []
+    for item in items where !order.contains(item.workspace) { order.append(item.workspace) }
+    let cells = overviewGrid(sizes: order.map { _ in screen }, in: area, gap: gap)
+    return zip(order, cells).map { n, cell in
+        let s = cell.w / screen.w
+        return WorkspaceTile(workspace: n, rect: cell, items: items.filter { $0.workspace == n }.map {
+            OverviewItem(id: $0.id, workspace: n, frame: Rect(x: cell.x + ($0.frame.x - screen.x) * s, y: cell.y + ($0.frame.y - screen.y) * s,
+                                                            w: $0.frame.w * s, h: $0.frame.h * s))
+        })
+    }
+}
+
 public func overviewNeighbor(from index: Int, in rects: [Rect], toward dir: Direction) -> Int? {
     let c = rects[index].center
     func distance(_ r: Rect) -> Double {

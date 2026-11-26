@@ -85,4 +85,25 @@ private func inside(_ r: Rect, _ area: Rect) -> Bool {
         let r = [Rect(x: 0, y: 0, w: 100, h: 100), Rect(x: 150, y: 300, w: 100, h: 100), Rect(x: 400, y: 0, w: 100, h: 100)]
         #expect(overviewNeighbor(from: 0, in: r, toward: .right) == 2)
     }
+
+    @Test func workspaceTilesOneCellPerWorkspaceInOrder() {
+        let items = [
+            OverviewItem(id: 1, workspace: 2, frame: Rect(x: 0, y: 0, w: 1280, h: 1440)),
+            OverviewItem(id: 2, workspace: 2, frame: Rect(x: 1280, y: 0, w: 1280, h: 1440)),
+            OverviewItem(id: 3, workspace: 5, frame: screen),
+        ]
+        let tiles = workspaceOverviewTiles(items, screen: screen, in: screen, gap: 20)
+        #expect(tiles.map(\.workspace) == [2, 5])
+        #expect(tiles.map { $0.items.map(\.id) } == [[1, 2], [3]])
+        #expect(!overlaps(tiles[0].rect, tiles[1].rect))
+        #expect(abs(tiles[0].rect.w / tiles[0].rect.h - screen.w / screen.h) < 0.01)
+    }
+
+    @Test func workspaceTileKeepsWindowsWhereTheyAreOnTheMonitor() {
+        let monitor = Rect(x: 3000, y: 100, w: 2000, h: 1000)
+        let items = [OverviewItem(id: 7, workspace: 4, frame: Rect(x: 4000, y: 100, w: 1000, h: 1000))]
+        let tiles = workspaceOverviewTiles(items, screen: monitor, in: Rect(x: 0, y: 0, w: 1000, h: 500), gap: 0)
+        #expect(tiles == [WorkspaceTile(workspace: 4, rect: Rect(x: 0, y: 0, w: 1000, h: 500),
+                                        items: [OverviewItem(id: 7, workspace: 4, frame: Rect(x: 500, y: 0, w: 500, h: 500))])])
+    }
 }
