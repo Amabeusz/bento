@@ -42,6 +42,7 @@
 | <kbd>mod</kbd> <kbd>T</kbd> | toggle split (side by side / stacked) |
 | <kbd>mod</kbd> <kbd>F</kbd> | fill the screen |
 | <kbd>mod</kbd> <kbd>V</kbd> | floating / tiled window |
+| <kbd>mod</kbd> <kbd>P</kbd> | pin the window to all workspaces / unpin |
 | <kbd>mod</kbd> <kbd>Q</kbd> | close the window |
 
 ### Tools
@@ -122,6 +123,10 @@ Without a monitor the MacBook has workspaces 1–9 and <kbd>mod</kbd> <kbd>0</kb
 ## Dialog windows
 
 An app's auxiliary windows — settings, "About", modal windows, fixed-size windows and windows without a full-screen button — are not tiled: they float, centred over the app's most recently active window, on its workspace. A regular additional app window is still tiled. A window that should float but isn't detected can be added with a `windowrule = float, app:…` rule.
+
+## Pinned windows
+
+<kbd>mod</kbd> <kbd>P</kbd> pins the focused window: it floats and stays in place on every workspace of its display, so switching workspaces never hides it. Press <kbd>mod</kbd> <kbd>P</kbd> again to unpin it, or send it to a workspace with <kbd>mod</kbd> <kbd>⇧</kbd> <kbd>1</kbd>…<kbd>9</kbd>, or tile it with <kbd>mod</kbd> <kbd>V</kbd>. A pinned window keeps its place in the window order: clicking another window over it covers it. An existing `bento.conf` needs the line `bind = $mod, p, pin` (or record the shortcut in Settings → Shortcuts).
 
 ## Quitting and window safety
 

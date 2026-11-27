@@ -169,6 +169,7 @@ private func action(dispatcher: String, argument: String, _ line: Int) throws(Co
     case "togglesplit": return .toggleSplit
     case "fullscreen": return .fullscreen
     case "togglefloating": return .toggleFloating
+    case "pin": return .togglePin
     case "killactive": return .killActive
     case "overview": return .overview
     case "workspaceoverview": return .workspaceOverview

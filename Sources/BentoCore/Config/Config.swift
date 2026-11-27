@@ -63,6 +63,7 @@ public enum Action: Equatable, Sendable {
     case toggleSplit
     case fullscreen
     case toggleFloating
+    case togglePin
     case killActive
     case overview
     case workspaceOverview

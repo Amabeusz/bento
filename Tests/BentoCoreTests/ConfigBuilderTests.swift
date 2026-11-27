@@ -204,6 +204,12 @@ import Testing
     #expect(try parseConfig(defaultConfigText).keyBinds.contains(bind))
 }
 
+@Test func pinDispatcher() throws {
+    let bind = KeyBind(mods: [.ctrl, .alt], key: "p", action: .togglePin)
+    #expect(try parseConfig("bind = CTRL ALT, p, pin").keyBinds == [bind])
+    #expect(try parseConfig(defaultConfigText).keyBinds.contains(bind))
+}
+
 @Test func terminalKeyAndDispatcher() throws {
     #expect(Config().terminal == "Terminal")
     let defaults = try parseConfig(defaultConfigText)

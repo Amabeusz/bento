@@ -107,6 +107,7 @@ public final class World {
     private var trees: [Int: DwindleTree] = [:]
     private var floating: [WindowID: Rect] = [:]
     private var fullscreen: Set<WindowID> = []
+    private var sticky: Set<WindowID> = []
     private var history: [WindowID] = []
     private var focused: WindowID?
     private var focusedMonitor: MonitorID?
@@ -155,6 +156,9 @@ public final class World {
         if let before = focusedBefore, !kept.contains(before), let first = ordered.first {
             focusedMonitor = first.id
             focus(visible[first.id].flatMap(lastFocused(in:)))
+        }
+        if let m = currentMonitor, let n = visible[m.id] {
+            for w in sticky where workspaceOf[w].map(isHidden) == true { move(w, to: n) }
         }
         if let id = focused, let n = workspaceOf[id], isHidden(n), let m = currentMonitor {
             focus(visible[m.id].flatMap(lastFocused(in:)))
@@ -216,6 +220,7 @@ public final class World {
         workspaceOf[id] = nil
         floating[id] = nil
         free?[id] = nil
+        sticky.remove(id)
         history.removeAll { $0 == id }
         if focused == id { focused = lastFocused(in: n) }
     }
@@ -234,6 +239,7 @@ public final class World {
         floating[new.id] = floating.removeValue(forKey: old)
         if let f = free?.removeValue(forKey: old) { free?[new.id] = f }
         if fullscreen.remove(old) != nil { fullscreen.insert(new.id) }
+        if sticky.remove(old) != nil { sticky.insert(new.id) }
         history = history.map { $0 == old ? new.id : $0 }
         if focused == old { focused = new.id }
         windows[old] = nil
@@ -296,12 +302,19 @@ public final class World {
             if fullscreen.remove(id) == nil { fullscreen.insert(id) }
             return []
         case .toggleFloating:
-            guard isTiling, let id = focused, let n = workspaceOf[id], let w = windows[id] else { return [] }
+            guard isTiling, let id = focused, let n = workspaceOf[id] else { return [] }
             if floating.removeValue(forKey: id) != nil {
+                sticky.remove(id)
                 insertTiled(id, into: n)
             } else {
-                floating[id] = trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn)[id] ?? w.frame
-                trees[n]?.remove(id)
+                float(id, on: n)
+            }
+            return []
+        case .togglePin:
+            guard let id = focused, let n = workspaceOf[id] else { return [] }
+            if sticky.remove(id) == nil {
+                if floating[id] == nil { float(id, on: n) }
+                sticky.insert(id)
             }
             return []
         case .overview:
@@ -401,7 +414,9 @@ public final class World {
             target = m
         } else {
             target = pinnedTarget(for: n) ?? current
+            let previous = visible[target.id]
             show(n, on: target.id)
+            for w in sticky where workspaceOf[w] == previous { workspaceOf[w] = n }
         }
         focusedMonitor = target.id
         focus(window ?? lastFocused(in: n))
@@ -410,6 +425,7 @@ public final class World {
 
     private func moveToWorkspace(_ n: Int) -> [SideEffect] {
         guard available.contains(n), let id = focused, let source = workspaceOf[id], source != n else { return [] }
+        sticky.remove(id)
         move(id, to: n)
         focus(lastFocused(in: source))
         return focusEffects(warpTo: nil)
@@ -529,6 +545,11 @@ public final class World {
         fullscreen.remove(id)
     }
 
+    private func float(_ id: WindowID, on n: Int) {
+        floating[id] = trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn)[id] ?? windows[id]?.frame
+        trees[n]?.remove(id)
+    }
+
     private func insertTiled(_ id: WindowID, into n: Int) {
         let target = history.first { trees[n]?.contains($0) == true }
         let area = area(of: n)
@@ -569,7 +590,7 @@ public final class World {
     }
 
     private func lastFocused(in n: Int) -> WindowID? {
-        history.first { workspaceOf[$0] == n }
+        history.first { workspaceOf[$0] == n && !sticky.contains($0) } ?? history.first { workspaceOf[$0] == n }
     }
 
     private var currentMonitor: MonitorInfo? {

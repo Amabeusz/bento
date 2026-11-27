@@ -39,6 +39,7 @@ public func paletteCommands(binds: [KeyBind]) -> [PaletteCommand] {
         act("togglesplit", "Toggle split", "rectangle.split.2x1", .toggleSplit),
         act("fullscreen", "Toggle fullscreen", "arrow.up.left.and.arrow.down.right", .fullscreen),
         act("togglefloating", "Toggle floating", "macwindow.on.rectangle", .toggleFloating),
+        act("pin", "Pin window to all workspaces", "pin", .togglePin),
         act("killactive", "Close window", "xmark.square", .killActive),
         act("grow", "Grow window", "plus.square", .resizeActive(dx: 50, dy: 50)),
         act("shrink", "Shrink window", "minus.square", .resizeActive(dx: -50, dy: -50)),

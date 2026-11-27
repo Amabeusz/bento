@@ -96,6 +96,7 @@ bind = $mod, equal, resizeactive, 50 50
 bind = $mod, t, togglesplit
 bind = $mod, f, fullscreen
 bind = $mod, v, togglefloating
+bind = $mod, p, pin
 bind = $mod, q, killactive
 bind = $mod, return, terminal
 bind = , mission_control, overview

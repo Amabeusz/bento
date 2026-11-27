@@ -28,6 +28,7 @@ private let catalog: [(title: String, actions: [ShortcutAction])] = [
             ShortcutAction(title: "Toggle split", dispatcher: "togglesplit"),
             ShortcutAction(title: "Toggle fullscreen", dispatcher: "fullscreen"),
             ShortcutAction(title: "Toggle floating", dispatcher: "togglefloating"),
+            ShortcutAction(title: "Pin window to all workspaces", dispatcher: "pin"),
             ShortcutAction(title: "Close window", dispatcher: "killactive"),
         ]),
     ("Workspaces",

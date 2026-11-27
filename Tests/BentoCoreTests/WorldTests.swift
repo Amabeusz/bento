@@ -1229,3 +1229,147 @@ private func tiledRect(_ p: Placement) -> Rect? {
     if case .tiled(let r) = p { return r }
     return nil
 }
+
+@Test func pinnedWindowStaysOnEveryWorkspace() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2, app: "Notes", isDialog: true))
+    _ = w.perform(.togglePin)
+    _ = w.perform(.workspace(2))
+    let s = w.snapshot()
+    #expect(s.visibleWorkspace == [1: 0, 2: 2])
+    #expect(s.placements[1] == .floating(window(1, on: M2).frame))
+    #expect(s.bars[2]?.first { $0.number == 2 }?.icons == [1])
+}
+
+@Test func pinningTileFloatsIt() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.addWindow(window(2, on: M2))
+    let right = w.snapshot().placements[2].flatMap(tiledRect)!
+    _ = w.perform(.togglePin)
+    let s = w.snapshot()
+    #expect(s.placements[2] == .floating(right))
+    #expect(s.placements[1] == .tiled(area2))
+}
+
+@Test func unpinnedWindowStaysOnItsWorkspace() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2, isDialog: true))
+    _ = w.perform(.togglePin)
+    _ = w.perform(.workspace(2))
+    _ = w.perform(.togglePin)
+    _ = w.perform(.workspace(3))
+    #expect(parkedRect(w.snapshot().placements[1]) != nil)
+    #expect(workspace(of: 1, in: w) == 2)
+}
+
+@Test func workspaceSwitchFocusesItsOwnWindowOverPinned() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    _ = w.perform(.workspace(2))
+    w.addWindow(window(2, on: M2, app: "Notes", isDialog: true))
+    _ = w.perform(.togglePin)
+    _ = w.perform(.workspace(3))
+    #expect(w.snapshot().focused == 2)
+    _ = w.perform(.workspace(1))
+    #expect(w.snapshot().focused == 1)
+}
+
+@Test func pinnedWindowFollowsOnlyItsMonitor() {
+    let w = makeTwoExternalWorld()
+    w.addWindow(window(2, on: E1))
+    w.addWindow(window(1, on: M2, app: "Notes", isDialog: true))
+    let frame = window(1, on: M2).frame
+    _ = w.perform(.togglePin)
+    w.externalFocus(2)
+    _ = w.perform(.workspace(3))
+    #expect(w.snapshot().visibleWorkspace == [1: 3, 2: 2])
+    #expect(w.snapshot().placements[1] == .floating(frame))
+    #expect(workspace(of: 1, in: w) == 2)
+    w.externalFocus(1)
+    _ = w.perform(.workspace(4))
+    #expect(workspace(of: 1, in: w) == 4)
+    #expect(w.snapshot().placements[1] == .floating(frame))
+}
+
+@Test func sendingOrTilingPinnedWindowUnpinsIt() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2, isDialog: true))
+    _ = w.perform(.togglePin)
+    _ = w.perform(.workspace(2))
+    #expect(workspace(of: 1, in: w) == 2)
+    _ = w.perform(.moveToWorkspace(5))
+    _ = w.perform(.workspace(5))
+    _ = w.perform(.workspace(6))
+    #expect(workspace(of: 1, in: w) == 5)
+
+    w.addWindow(window(2, on: M2, isDialog: true))
+    _ = w.perform(.togglePin)
+    _ = w.perform(.workspace(7))
+    #expect(workspace(of: 2, in: w) == 7)
+    _ = w.perform(.toggleFloating)
+    #expect(w.snapshot().placements[2] == .tiled(area2))
+    _ = w.perform(.workspace(8))
+    #expect(workspace(of: 2, in: w) == 7)
+}
+
+@Test func pinWithTilingOffKeepsFrame() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.setTiling(false)
+    _ = w.perform(.togglePin)
+    _ = w.perform(.workspace(2))
+    #expect(w.snapshot().placements[1] == .floating(area2))
+}
+
+@Test func pinSurvivesTabSwapAndClose() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2, isDialog: true))
+    _ = w.perform(.togglePin)
+    w.replaceWindow(1, with: window(3, on: M2, isDialog: true))
+    _ = w.perform(.workspace(2))
+    #expect(workspace(of: 3, in: w) == 2)
+    w.removeWindow(3)
+    w.addWindow(window(3, on: M2, isDialog: true))
+    _ = w.perform(.workspace(4))
+    #expect(workspace(of: 3, in: w) == 2)
+}
+
+@Test func pinnedWindowStaysVisibleAfterUnplug() {
+    let w = makeWorld()
+    w.addWindow(window(2, on: M2))
+    w.addWindow(window(1, on: M1, app: "Notes", isDialog: true))
+    _ = w.perform(.togglePin)
+    w.setMonitors([M2])
+    let s = w.snapshot()
+    #expect(s.visibleWorkspace == [2: 1])
+    #expect(parkedRect(s.placements[1]) == nil)
+    #expect(workspace(of: 1, in: w) == 1)
+}
+
+@Test func pinnedWindowRidesWithWorkspaceToOtherMonitor() {
+    let w = makeTwoExternalWorld()
+    w.addWindow(window(2, on: E1))
+    w.addWindow(window(3, on: M2))
+    w.addWindow(window(1, on: M2, app: "Notes", isDialog: true))
+    _ = w.perform(.togglePin)
+    _ = w.perform(.moveCurrentWorkspaceToMonitor)
+    let s = w.snapshot()
+    #expect(s.visibleWorkspace == [1: 2, 2: 1])
+    #expect(workspace(of: 1, in: w) == 2)
+    #expect(s.placements[1] == .floating(Rect(x: 100, y: 108, w: 400, h: 300)))
+}
+
+@Test func pinnedWindowOnOtherMonitorRidesWithItsWorkspaceToo() {
+    let w = makeTwoExternalWorld()
+    w.addWindow(window(2, on: E1))
+    w.addWindow(window(3, on: M2))
+    w.addWindow(window(1, on: M2, app: "Notes", isDialog: true))
+    _ = w.perform(.togglePin)
+    w.externalFocus(2)
+    _ = w.perform(.moveCurrentWorkspaceToMonitor)
+    let s = w.snapshot()
+    #expect(s.visibleWorkspace == [1: 2, 2: 1])
+    #expect(workspace(of: 1, in: w) == 2)
+    #expect(s.placements[1] == .floating(Rect(x: 100, y: 108, w: 400, h: 300)))
+}
