@@ -183,6 +183,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             animator.finish()
             applier.apply(snapshot)
         }
+        let focusedApp = snapshot.focused.flatMap { tracker?.window($0)?.pid }
+        for id in snapshot.pinned {
+            if let w = tracker?.window(id), w.pid != focusedApp { w.raise() }
+        }
         borders.update(snapshot, config: loader.current)
         let errors = configErrors
         bars.update(
@@ -283,6 +287,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func windowFocused(_ id: WindowID) {
         guard let world else { return }
+        if world.snapshot().pinned.contains(id),
+           tracker?.window(id)?.pid != NSWorkspace.shared.frontmostApplication?.processIdentifier { return }
         pendingReveal = nil
         guard case .parked = world.snapshot().placements[id] else {
             world.externalFocus(id)

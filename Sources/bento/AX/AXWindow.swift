@@ -110,6 +110,10 @@ final class AXWindow {
         element.perform(kAXRaiseAction)
     }
 
+    func raise() {
+        element.perform(kAXRaiseAction)
+    }
+
     func close() {
         let button: AXUIElement? = element.value(kAXCloseButtonAttribute)
         button?.perform(kAXPressAction)

@@ -126,7 +126,7 @@ An app's auxiliary windows — settings, "About", modal windows, fixed-size wind
 
 ## Pinned windows
 
-<kbd>mod</kbd> <kbd>P</kbd> pins the focused window: it floats and stays in place on every workspace of its display, so switching workspaces never hides it. Press <kbd>mod</kbd> <kbd>P</kbd> again to unpin it, or send it to a workspace with <kbd>mod</kbd> <kbd>⇧</kbd> <kbd>1</kbd>…<kbd>9</kbd>, or tile it with <kbd>mod</kbd> <kbd>V</kbd>. A pinned window keeps its place in the window order: clicking another window over it covers it. An existing `bento.conf` needs the line `bind = $mod, p, pin` (or record the shortcut in Settings → Shortcuts).
+<kbd>mod</kbd> <kbd>P</kbd> pins the focused window: it floats and stays in place on every workspace of its display, so switching workspaces never hides it. Press <kbd>mod</kbd> <kbd>P</kbd> again to unpin it, or send it to a workspace with <kbd>mod</kbd> <kbd>⇧</kbd> <kbd>1</kbd>…<kbd>9</kbd>, or tile it with <kbd>mod</kbd> <kbd>V</kbd>. When another window takes focus, Bento brings the pinned window back on top without switching to its app (macOS lets the clicked window cover it for a moment first). An existing `bento.conf` needs the line `bind = $mod, p, pin` (or record the shortcut in Settings → Shortcuts).
 
 ## Quitting and window safety
 

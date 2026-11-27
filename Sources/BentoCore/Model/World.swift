@@ -69,15 +69,17 @@ public struct LayoutSnapshot: Equatable, Sendable {
     public var focused: WindowID?
     public var bars: [MonitorID: [WorkspaceBadge]]
     public var visibleWorkspace: [MonitorID: Int]
+    public var pinned: Set<WindowID>
 
     public init(
         placements: [WindowID: Placement], focused: WindowID?,
-        bars: [MonitorID: [WorkspaceBadge]], visibleWorkspace: [MonitorID: Int]
+        bars: [MonitorID: [WorkspaceBadge]], visibleWorkspace: [MonitorID: Int], pinned: Set<WindowID> = []
     ) {
         self.placements = placements
         self.focused = focused
         self.bars = bars
         self.visibleWorkspace = visibleWorkspace
+        self.pinned = pinned
     }
 }
 
@@ -383,7 +385,7 @@ public final class World {
                 )
             }
         }
-        return LayoutSnapshot(placements: placements, focused: focused, bars: bars, visibleWorkspace: visible)
+        return LayoutSnapshot(placements: placements, focused: focused, bars: bars, visibleWorkspace: visible, pinned: sticky)
     }
 
     public func overview(on monitor: MonitorID) -> [OverviewItem] {

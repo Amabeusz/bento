@@ -1373,3 +1373,20 @@ private func tiledRect(_ p: Placement) -> Rect? {
     #expect(workspace(of: 1, in: w) == 2)
     #expect(s.placements[1] == .floating(Rect(x: 100, y: 108, w: 400, h: 300)))
 }
+
+@Test func snapshotListsVisiblePinnedWindows() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.addWindow(window(2, on: M2, app: "Notes", isDialog: true))
+    w.addWindow(window(3, on: M2, app: "Mail", isDialog: true))
+    _ = w.perform(.togglePin)
+    w.externalFocus(2)
+    _ = w.perform(.togglePin)
+    _ = w.perform(.togglePin)
+    #expect(w.snapshot().pinned == [3])
+    _ = w.perform(.workspace(2))
+    #expect(w.snapshot().pinned == [3])
+    w.externalFocus(3)
+    _ = w.perform(.moveToWorkspace(4))
+    #expect(w.snapshot().pinned == [])
+}
