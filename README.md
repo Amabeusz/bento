@@ -73,7 +73,8 @@ Requires macOS 14 (Sonoma) or later on Apple Silicon. Liquid Glass panels on mac
 | <kbd>F3</kbd> or <kbd>⌃</kbd> <kbd>↑</kbd> | overview of all windows |
 | <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>↑</kbd> | overview of all workspaces |
 | <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>C</kbd> | clipboard history |
-| <kbd>mod</kbd> + drag | move (left button) / resize (right button) |
+| drag the title bar, or <kbd>mod</kbd> + drag | move a window: drop it on the middle of another to swap, near its edge to sit beside it, in a screen corner for a quarter of the screen, on another display or on a workspace number |
+| drag a window edge, or <kbd>mod</kbd> + right-drag | resize |
 
 All shortcuts, edge cases and the details of each feature are in the **[Guide](docs/GUIDE.md)**.
 

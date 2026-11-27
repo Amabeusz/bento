@@ -45,6 +45,10 @@ public struct Rect: Equatable, Hashable, Sendable {
     public var maxY: Double { y + h }
     public var center: Point { Point(x: x + w / 2, y: y + h / 2) }
 
+    public func hasSize(of o: Rect) -> Bool {
+        abs(w - o.w) <= 1 && abs(h - o.h) <= 1
+    }
+
     public func inset(by d: Double) -> Rect {
         Rect(x: x + d, y: y + d, w: w - 2 * d, h: h - 2 * d)
     }

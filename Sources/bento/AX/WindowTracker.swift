@@ -19,7 +19,7 @@ final class WindowTracker {
     var onClose: (WindowID) -> Void = { _ in }
     var onFocus: (WindowID) -> Void = { _ in }
     var onAppGone: () -> Void = {}
-    var onFrameChange: (WindowID) -> Void = { _ in }
+    var onFrameChange: (WindowID, Rect?, Rect) -> Void = { _, _, _ in }
     var onReplace: (WindowID, WindowInfo) -> Void = { _, _ in }
 
     private var windows: [WindowID: AXWindow] = [:]
@@ -270,8 +270,10 @@ final class WindowTracker {
             if let id = windowID(of: element), let w = windows[id] { report(w, eligible: !w.isFullscreen) }
         case kAXMovedNotification, kAXResizedNotification:
             guard let id = windowID(of: element), let w = windows[id] else { return }
-            lastFrame[id] = w.frame
-            if reported.contains(id) { onFrameChange(id) }
+            let old = lastFrame[id]
+            let new = w.frame
+            lastFrame[id] = new
+            if reported.contains(id) { onFrameChange(id, old, new) }
         default:
             break
         }

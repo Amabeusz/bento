@@ -38,6 +38,29 @@ public struct DwindleTree: Sendable {
         root = Self.splitting(current, resolved, with: id, horizontal: box.w >= box.h)
     }
 
+    public mutating func insert(_ id: WindowID, beside target: WindowID, _ side: Direction) {
+        guard let current = root, contains(target), !contains(id) else { return }
+        root = Self.splitting(
+            current, target, with: id, horizontal: side == .left || side == .right, first: side == .left || side == .up)
+    }
+
+    public mutating func insert(_ id: WindowID, left: Bool, top: Bool) {
+        guard !contains(id) else { return }
+        guard case .split(let h, _, let a, let b) = root else {
+            root = root.map { Self.pair(.leaf(id), $0, horizontal: true, first: left) } ?? .leaf(id)
+            return
+        }
+        let inFirst = h ? left : top
+        let corner = Self.pair(.leaf(id), inFirst ? a : b, horizontal: !h, first: h ? top : left)
+        root = .split(horizontal: h, ratio: 0.5, first: inFirst ? corner : a, second: inFirst ? b : corner)
+    }
+
+    public mutating func moveEdge(of id: WindowID, _ edge: Direction, by d: Double, area: Rect, gapsIn: Double) {
+        guard let current = root else { return }
+        var pending: Double? = d
+        root = Self.movingEdge(current, id, edge, area, gapsIn, &pending)
+    }
+
     public mutating func replace(_ old: WindowID, with new: WindowID) {
         guard let root, contains(old), !contains(new) else { return }
         self.root = Self.swapping(root, old, new)
@@ -128,16 +151,22 @@ public struct DwindleTree: Sendable {
         }
     }
 
-    private static func splitting(_ node: Node, _ target: WindowID, with id: WindowID, horizontal: Bool) -> Node {
+    private static func pair(_ new: Node, _ old: Node, horizontal: Bool, first: Bool) -> Node {
+        .split(horizontal: horizontal, ratio: 0.5, first: first ? new : old, second: first ? old : new)
+    }
+
+    private static func splitting(
+        _ node: Node, _ target: WindowID, with id: WindowID, horizontal: Bool, first: Bool = false
+    ) -> Node {
         switch node {
         case .leaf(let w):
             guard w == target else { return node }
-            return .split(horizontal: horizontal, ratio: 0.5, first: node, second: .leaf(id))
+            return pair(.leaf(id), node, horizontal: horizontal, first: first)
         case .split(let h, let r, let a, let b):
             return .split(
                 horizontal: h, ratio: r,
-                first: splitting(a, target, with: id, horizontal: horizontal),
-                second: splitting(b, target, with: id, horizontal: horizontal)
+                first: splitting(a, target, with: id, horizontal: horizontal, first: first),
+                second: splitting(b, target, with: id, horizontal: horizontal, first: first)
             )
         }
     }
@@ -175,6 +204,21 @@ public struct DwindleTree: Sendable {
         } else if !h, let d = dy {
             r = clamp(r + (inFirst ? d : -d) / rect.h)
             dy = nil
+        }
+        return .split(horizontal: h, ratio: r, first: na, second: nb)
+    }
+
+    private static func movingEdge(
+        _ node: Node, _ id: WindowID, _ edge: Direction, _ rect: Rect, _ gap: Double, _ d: inout Double?
+    ) -> Node {
+        guard case .split(let h, var r, let a, let b) = node, node.contains(id) else { return node }
+        let (ra, rb) = children(of: rect, horizontal: h, ratio: r, gap: gap)
+        let inFirst = a.contains(id)
+        let na = inFirst ? movingEdge(a, id, edge, ra, gap, &d) : a
+        let nb = inFirst ? b : movingEdge(b, id, edge, rb, gap, &d)
+        if let delta = d, h == (edge == .left || edge == .right), inFirst == (edge == .right || edge == .down) {
+            r = clamp(r + delta / (h ? rect.w : rect.h))
+            d = nil
         }
         return .split(horizontal: h, ratio: r, first: na, second: nb)
     }

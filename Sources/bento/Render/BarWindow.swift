@@ -62,9 +62,15 @@ private final class WorkspaceStrip: NSView {
             needsDisplay = true
         }
     }
+    var dropTarget: Int? { didSet { needsDisplay = true } }
     var onSelect: (Int) -> Void = { _ in }
     var onPick: (WindowID) -> Void = { _ in }
     var icon: (WindowID) -> NSImage? = { _ in nil }
+
+    func number(at p: NSPoint) -> Int? {
+        guard bounds.contains(p) else { return nil }
+        return zip(badges, cells).first { $0.1.minX <= p.x && p.x < $0.1.maxX }?.0.number
+    }
 
     private var cells: [NSRect] {
         var x = style.padding
@@ -109,6 +115,13 @@ private final class WorkspaceStrip: NSView {
                 let path = NSBezierPath(roundedRect: outline, xRadius: outline.height / 2, yRadius: outline.height / 2)
                 path.lineWidth = 1.5
                 style.otherMonitor.nsColor.setStroke()
+                path.stroke()
+            }
+            if badge.number == dropTarget {
+                let outline = pill.insetBy(dx: 1, dy: 1)
+                let path = NSBezierPath(roundedRect: outline, xRadius: outline.height / 2, yRadius: outline.height / 2)
+                path.lineWidth = 2
+                style.active.nsColor.setStroke()
                 path.stroke()
             }
             let text = style.label(
@@ -171,6 +184,16 @@ private final class BarPanel {
         if !panel.isVisible { panel.orderFrontRegardless() }
     }
 
+    var dropTarget: Int? {
+        get { strip.dropTarget }
+        set { if strip.dropTarget != newValue { strip.dropTarget = newValue } }
+    }
+
+    func workspace(at p: Point) -> Int? {
+        guard let screen = appKitFrame(Rect(x: p.x, y: p.y, w: 0, h: 0))?.origin else { return nil }
+        return strip.number(at: strip.convert(panel.convertPoint(fromScreen: screen), from: nil))
+    }
+
     func close() {
         panel.orderOut(nil)
         panel.close()
@@ -183,6 +206,9 @@ final class BarManager {
     private let onSelect: (Int) -> Void
     private let onPick: (WindowID) -> Void
     private let icon: (WindowID) -> NSImage?
+    var dropPoint: Point? {
+        didSet { panels.values.forEach { $0.dropTarget = dropPoint.flatMap($0.workspace(at:)) } }
+    }
 
     init(onSelect: @escaping (Int) -> Void, onPick: @escaping (WindowID) -> Void, icon: @escaping (WindowID) -> NSImage?) {
         self.onSelect = onSelect
@@ -213,6 +239,10 @@ final class BarManager {
         for id in panels.keys where !live.contains(id) {
             panels.removeValue(forKey: id)?.close()
         }
+    }
+
+    func workspace(at p: Point) -> Int? {
+        panels.values.lazy.compactMap { $0.workspace(at: p) }.first
     }
 
     func removeAll() {

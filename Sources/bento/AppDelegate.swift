@@ -29,6 +29,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var keyBinds: [KeyChord: Action] = [:]
     private var unknownKeys: [String] = []
     private var drag: Drag?
+    private var grab: Grab?
+    private let dropPreview = DropPreview()
     private var lastFocusDisturbance = ContinuousClock.now - .seconds(1)
     private var pendingReveal: WindowID?
     private var refocusScheduled = false
@@ -86,6 +88,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var last: Point
     }
 
+    private struct Grab {
+        let id: WindowID
+        let start: Rect
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem?.button?.image = Self.barIcon
@@ -140,7 +147,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         tracker.onFocus = { [weak self] id in self?.windowFocused(id) }
         tracker.onAppGone = { [weak self] in self?.noteFocusDisturbance() }
-        tracker.onFrameChange = { [weak self] id in self?.scheduleFrameCheck(id) }
+        tracker.onFrameChange = { [weak self] id, old, new in
+            self?.noteGrab(id, from: old, to: new)
+            self?.scheduleFrameCheck(id)
+        }
         tracker.start()
         self.tracker = tracker
         effects = Effects(tracker: tracker)
@@ -234,6 +244,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func windowRemoved(_ id: WindowID, closedAt: Double? = nil) {
         noteFocusDisturbance()
+        if grab?.id == id {
+            grab = nil
+            hideDropTarget()
+        }
         guard let world else { return }
         let wasFocused = world.snapshot().focused == id
         world.removeWindow(id, closedAt: closedAt)
@@ -252,20 +266,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         run([world.snapshot().focused.map { .focusWindow($0) } ?? .focusNothing])
     }
 
-    private func scheduleFrameCheck(_ id: WindowID) {
+    private func scheduleFrameCheck(_ id: WindowID, after milliseconds: Int = 150) {
         guard frameChecks.insert(id).inserted else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150)) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak self] in
             self?.frameChecks.remove(id)
             self?.checkFrame(id)
         }
     }
 
+    private func noteGrab(_ id: WindowID, from old: Rect?, to new: Rect) {
+        guard drag == nil, world != nil, NSEvent.pressedMouseButtons == 1, let old, applier?.wroteRecently(id) == false
+        else { return }
+        let p = cursor()
+        if grab == nil, new.inset(by: -8).contains(p) { grab = Grab(id: id, start: old) }
+        guard let grab, grab.id == id else { return }
+        borders.updateFrame(id, new)
+        if new.hasSize(of: grab.start) {
+            showDropTarget(for: id, at: p)
+        } else {
+            hideDropTarget()
+        }
+    }
+
+    private func cursor() -> Point {
+        let p = CGEvent(source: nil)?.location ?? .zero
+        return Point(x: p.x, y: p.y)
+    }
+
+    private func showDropTarget(for id: WindowID, at p: Point) {
+        bars.dropPoint = p
+        if bars.workspace(at: p) == nil, let r = world?.dropPreview(id, at: p) {
+            dropPreview.show(r, below: id, color: loader.current.activeBorder.colors.first)
+        } else {
+            dropPreview.hide()
+        }
+    }
+
+    private func hideDropTarget() {
+        bars.dropPoint = nil
+        dropPreview.hide()
+    }
+
+    private func finishDrag(_ id: WindowID, from start: Rect, to frame: Rect, at p: Point) {
+        guard let world else { return }
+        let focused = world.snapshot().focused
+        if frame.hasSize(of: start), let n = bars.workspace(at: p) {
+            world.send(id, to: n)
+        } else {
+            world.finishDrag(id, from: start, to: frame, at: p)
+        }
+        hideDropTarget()
+        applyLayout()
+        if world.snapshot().focused != focused { reassertFocus() }
+    }
+
     private func checkFrame(_ id: WindowID) {
-        guard let world, let applier, let w = tracker?.window(id) else { return }
         guard NSEvent.pressedMouseButtons == 0 else {
-            scheduleFrameCheck(id)
+            scheduleFrameCheck(id, after: grab?.id == id ? 16 : 150)
             return
         }
+        let released = grab?.id == id ? grab : nil
+        if released != nil {
+            grab = nil
+            hideDropTarget()
+        }
+        guard let world, let applier, let w = tracker?.window(id) else { return }
+        if let released { finishDrag(id, from: released.start, to: w.frame, at: cursor()) }
         guard !applier.wroteRecently(id) else { return }
         let frame = w.frame
         let s = world.snapshot()
@@ -368,11 +434,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 d.frame.y += dy
                 world.setFloatingFrame(d.id, d.frame)
                 applyLayout()
+                showDropTarget(for: d.id, at: p)
             case (.move, false):
                 d.frame.x += dx
                 d.frame.y += dy
                 applier?.place(d.id, d.frame)
                 borders.updateFrame(d.id, d.frame)
+                showDropTarget(for: d.id, at: p)
             case (.resize, true):
                 d.frame.w += dx
                 d.frame.h += dy
@@ -386,11 +454,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .up(let button, let p):
             guard let d = drag, d.button == button else { return }
             drag = nil
-            if d.action == .move && !d.isFloating {
-                world.dropTiled(d.id, at: p)
-                applyLayout()
-                if case .tiled(let r) = world.snapshot().placements[d.id] { applier?.place(d.id, r) }
-            }
+            guard d.action == .move else { return }
+            finishDrag(d.id, from: d.frame, to: d.frame, at: p)
+            if !d.isFloating, case .tiled(let r) = world.snapshot().placements[d.id] { applier?.place(d.id, r) }
         case .moved(let p):
             guard loader.current.followMouse, settings?.isUnderMouse != true else { return }
             let snapshot = world.snapshot()

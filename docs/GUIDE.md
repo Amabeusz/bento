@@ -23,7 +23,8 @@
 | <kbd>mod</kbd> <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>k</kbd> <kbd>j</kbd> | focus the window above/below; at the edge — previous/next display (left to right, wrapping) |
 | <kbd>mod</kbd> <kbd>⇧</kbd> <kbd>←</kbd> <kbd>→</kbd> / <kbd>h</kbd> <kbd>l</kbd> | swap the window with its neighbour; past the last window — move it to the previous/next workspace of this display (empty ones too, no wrapping) and follow it there |
 | <kbd>mod</kbd> <kbd>⇧</kbd> <kbd>↑</kbd> <kbd>↓</kbd> / <kbd>k</kbd> <kbd>j</kbd> | swap the window with the one above/below; at the edge — move it to the previous/next display (left to right, wrapping) |
-| <kbd>mod</kbd> + drag | move the window (left button) / resize it (right button) |
+| drag the title bar, or <kbd>mod</kbd> + drag | move the window; a preview shows where it will land. Drop it on the middle of another window to swap them, in the outer quarter of a window to split that window and sit on that side, in a screen corner to take a quarter of the screen (half when only one other window is there), on another display to join the workspace shown there, or on a workspace number in the island to send it to that workspace. Dropped anywhere else it returns to its tile |
+| drag a window edge, or <kbd>mod</kbd> + right-drag | resize the window; the split next to the dragged edge moves when you let go |
 
 ### Workspaces
 

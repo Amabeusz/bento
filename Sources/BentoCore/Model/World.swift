@@ -347,12 +347,110 @@ public final class World {
         Rect(x: r.x, y: r.y, w: max(r.w, min(100, old.w)), h: max(r.h, min(60, old.h)))
     }
 
-    public func dropTiled(_ id: WindowID, at p: Point) {
-        guard let n = workspaceOf[id],
-              let frames = trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn), frames[id] != nil,
-              let target = frames.first(where: { $0.key != id && $0.value.contains(p) })?.key
+    public func dropPreview(_ id: WindowID, at p: Point) -> Rect? {
+        landing(of: id, at: p)?.frame
+    }
+
+    public func drop(_ id: WindowID, at p: Point) {
+        guard let m = monitors.first(where: { $0.frame.contains(p) }), let n = visible[m.id], let source = workspaceOf[id]
         else { return }
-        trees[n]?.swap(id, target)
+        if floating[id] != nil || free != nil {
+            guard n != source else { return }
+            detach(id)
+            workspaceOf[id] = n
+            if floating[id] == nil { insertTiled(id, into: n) }
+        } else {
+            guard let landing = landing(of: id, at: p) else { return }
+            trees.merge(landing.trees) { _, new in new }
+            workspaceOf[id] = n
+            if let partner = landing.partner {
+                workspaceOf[partner] = source
+                fullscreen.remove(partner)
+            }
+            guard n != source else { return }
+        }
+        focusedMonitor = m.id
+        focus(id)
+    }
+
+    public func finishDrag(_ id: WindowID, from start: Rect, to frame: Rect, at p: Point) {
+        guard !fullscreen.contains(id) else { return }
+        if floating[id] != nil || free != nil {
+            setFloatingFrame(id, frame)
+            drop(id, at: p)
+        } else if frame.hasSize(of: start) {
+            drop(id, at: p)
+        } else if let n = workspaceOf[id] {
+            let edges: [(Direction, Double)] = [
+                (.left, frame.minX - start.minX), (.right, frame.maxX - start.maxX),
+                (.up, frame.minY - start.minY), (.down, frame.maxY - start.maxY),
+            ]
+            for (edge, d) in edges where abs(d) > 1 {
+                trees[n]?.moveEdge(of: id, edge, by: d, area: area(of: n), gapsIn: config.gapsIn)
+            }
+        }
+    }
+
+    public func send(_ id: WindowID, to n: Int) {
+        guard available.contains(n), let source = workspaceOf[id], source != n else { return }
+        sticky.remove(id)
+        move(id, to: n)
+        if focused == id { focus(lastFocused(in: source)) }
+    }
+
+    private struct Landing {
+        var trees: [Int: DwindleTree]
+        var partner: WindowID?
+        var frame: Rect
+    }
+
+    private func landing(of id: WindowID, at p: Point) -> Landing? {
+        guard isTiling, !fullscreen.contains(id), let source = workspaceOf[id], let home = trees[source], home.contains(id),
+              let m = monitors.first(where: { $0.frame.contains(p) }), let n = visible[m.id]
+        else { return nil }
+        let area = tilingArea(m)
+        let target = trees[n]?.frames(in: area, gapsIn: config.gapsIn).first { $0.key != id && $0.value.contains(p) }
+        var changed = [source: home]
+        changed[source]?.remove(id)
+        var tree = n == source ? changed[source]! : trees[n] ?? DwindleTree()
+        var partner: WindowID?
+        if let corner = screenCorner(of: m.frame, at: p) {
+            tree.insert(id, left: corner.left, top: corner.top)
+        } else if let target, let side = edgeZone(of: target.value, at: p) {
+            tree.insert(id, beside: target.key, side)
+        } else if let other = target?.key, n == source {
+            tree = home
+            tree.swap(id, other)
+        } else if let other = target?.key {
+            changed[source] = home
+            changed[source]?.replace(id, with: other)
+            tree.replace(other, with: id)
+            partner = other
+        } else if n != source {
+            tree.insert(id, splitting: history.first { tree.contains($0) }, area: area, gapsIn: config.gapsIn)
+        } else {
+            return nil
+        }
+        changed[n] = tree
+        guard let frame = tree.frames(in: area, gapsIn: config.gapsIn)[id],
+              n != source || frame != home.frames(in: area, gapsIn: config.gapsIn)[id]
+        else { return nil }
+        return Landing(trees: changed, partner: partner, frame: frame)
+    }
+
+    private func screenCorner(of screen: Rect, at p: Point) -> (left: Bool, top: Bool)? {
+        let zone = min(screen.w, screen.h) * 0.1
+        let left = p.x - screen.minX < zone
+        let top = p.y - screen.minY < zone
+        guard left || screen.maxX - p.x < zone, top || screen.maxY - p.y < zone else { return nil }
+        return (left, top)
+    }
+
+    private func edgeZone(of tile: Rect, at p: Point) -> Direction? {
+        let x = (p.x - tile.minX) / tile.w
+        let y = (p.y - tile.minY) / tile.h
+        let sides: [(Direction, Double)] = [(.left, x), (.right, 1 - x), (.up, y), (.down, 1 - y)]
+        return sides.filter { $0.1 < 0.25 }.min { $0.1 < $1.1 }?.0
     }
 
     public func resizeTiled(_ id: WindowID, dx: Double, dy: Double) {
@@ -427,9 +525,7 @@ public final class World {
 
     private func moveToWorkspace(_ n: Int) -> [SideEffect] {
         guard available.contains(n), let id = focused, let source = workspaceOf[id], source != n else { return [] }
-        sticky.remove(id)
-        move(id, to: n)
-        focus(lastFocused(in: source))
+        send(id, to: n)
         return focusEffects(warpTo: nil)
     }
 

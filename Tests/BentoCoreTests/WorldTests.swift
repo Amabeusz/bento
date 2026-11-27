@@ -1390,3 +1390,214 @@ private func tiledRect(_ p: Placement) -> Rect? {
     _ = w.perform(.moveToWorkspace(4))
     #expect(w.snapshot().pinned == [])
 }
+
+private let left1 = Rect(x: 12, y: 45, w: 739, h: 925)
+private let right1 = Rect(x: 761, y: 45, w: 739, h: 925)
+private let rightTop1 = Rect(x: 761, y: 45, w: 739, h: 457.5)
+private let rightBottom1 = Rect(x: 761, y: 512.5, w: 739, h: 457.5)
+
+private func tiledWorld(_ ids: [WindowID], on m: MonitorInfo = M1, in w: World = makeWorld()) -> World {
+    ids.forEach { w.addWindow(window($0, on: m)) }
+    return w
+}
+
+private func tiles(_ w: World) -> [WindowID: Rect] {
+    w.snapshot().placements.compactMapValues { if case .tiled(let r) = $0 { r } else { nil } }
+}
+
+@Test func dropOnCenterSwaps() {
+    let w = tiledWorld([1, 2])
+    w.drop(1, at: right1.center)
+    #expect(tiles(w) == [1: right1, 2: left1])
+    w.drop(1, at: right1.center)
+    #expect(tiles(w) == [1: right1, 2: left1])
+    w.drop(1, at: Point(x: 756, y: 500))
+    #expect(tiles(w) == [1: right1, 2: left1])
+}
+
+@Test func dropOnCenterSwapsAcrossMonitors() {
+    let w = tiledWorld([1, 2])
+    w.addWindow(window(3, on: M2))
+    w.drop(1, at: area2.center)
+    #expect(tiles(w) == [1: area2, 2: right1, 3: left1])
+    #expect(workspace(of: 1, in: w) == 1)
+    #expect(workspace(of: 3, in: w) == 0)
+    #expect(w.snapshot().focused == 1)
+}
+
+@Test func dropOnEdgeInsertsBeside() {
+    let w = tiledWorld([1, 2, 3])
+    #expect(tiles(w) == [1: left1, 2: rightTop1, 3: rightBottom1])
+    w.drop(3, at: Point(x: 62, y: 507.5))
+    #expect(tiles(w) == [3: Rect(x: 12, y: 45, w: 364.5, h: 925), 1: Rect(x: 386.5, y: 45, w: 364.5, h: 925), 2: right1])
+    w.drop(3, at: Point(x: 1130.5, y: 920))
+    #expect(tiles(w) == [1: left1, 2: rightTop1, 3: rightBottom1])
+    w.drop(3, at: Point(x: 700, y: 507.5))
+    #expect(tiles(w) == [1: Rect(x: 12, y: 45, w: 364.5, h: 925), 3: Rect(x: 386.5, y: 45, w: 364.5, h: 925), 2: right1])
+}
+
+@Test func dropOnTileCornerUsesNearerEdge() {
+    let w = tiledWorld([1, 2])
+    w.drop(1, at: Point(x: 908.8, y: 137.5))
+    #expect(tiles(w) == [1: Rect(x: 12, y: 45, w: 1488, h: 457.5), 2: Rect(x: 12, y: 512.5, w: 1488, h: 457.5)])
+}
+
+@Test func dropInScreenCornerTakesQuarter() {
+    let w = tiledWorld([1, 2, 3])
+    w.drop(1, at: Point(x: 1500, y: 10))
+    #expect(tiles(w) == [2: Rect(x: 12, y: 45, w: 739, h: 457.5), 1: rightTop1, 3: Rect(x: 12, y: 512.5, w: 1488, h: 457.5)])
+    w.drop(3, at: Point(x: 1440, y: 900))
+    #expect(tiles(w)[3] == rightBottom1)
+}
+
+@Test func dropInScreenCornerWithOneOtherWindowTakesHalf() {
+    let w = tiledWorld([1, 2])
+    w.drop(2, at: Point(x: 5, y: 975))
+    #expect(tiles(w) == [2: left1, 1: right1])
+}
+
+@Test func dropOnOtherMonitorJoinsItsWorkspace() {
+    let w = tiledWorld([1, 2], on: E1, in: makeTwoExternalWorld())
+    w.externalFocus(1)
+    w.drop(1, at: Point(x: 2800, y: 700))
+    #expect(tiles(w) == [1: area2, 2: area1])
+    #expect(workspace(of: 1, in: w) == 2)
+    #expect(w.snapshot().focused == 1)
+    _ = w.perform(.workspace(5))
+    #expect(w.snapshot().visibleWorkspace == [1: 1, 2: 5])
+}
+
+@Test func dropOnOtherMonitorUsesZonesThere() {
+    let w = tiledWorld([1, 2])
+    w.addWindow(window(3, on: M2))
+    w.drop(1, at: Point(x: 1624, y: 700))
+    #expect(tiles(w) == [1: Rect(x: 1524, y: 37, w: 1263, h: 1391), 3: Rect(x: 2797, y: 37, w: 1263, h: 1391), 2: area1])
+}
+
+@Test func floatingDroppedOnOtherMonitorJoinsItsWorkspace() {
+    let w = tiledWorld([1], on: E1, in: makeTwoExternalWorld())
+    w.addWindow(window(2, on: E1, app: "Notes", isDialog: true))
+    let start = Rect(x: 100, y: 100, w: 400, h: 300)
+    let dropped = Rect(x: 2000, y: 300, w: 400, h: 300)
+    #expect(w.snapshot().placements[2] == .floating(start))
+    w.finishDrag(2, from: start, to: dropped, at: Point(x: 2100, y: 320))
+    #expect(w.snapshot().placements[2] == .floating(dropped))
+    #expect(workspace(of: 2, in: w) == 2)
+    _ = w.perform(.workspace(5))
+    #expect(w.snapshot().visibleWorkspace == [1: 1, 2: 5])
+    #expect(parkedRect(w.snapshot().placements[2]) != nil)
+}
+
+@Test func sendMovesGivenWindowToWorkspace() {
+    let w = tiledWorld([1, 2], on: M2)
+    w.send(1, to: 4)
+    var s = w.snapshot()
+    #expect(parkedRect(s.placements[1]) != nil)
+    #expect(workspace(of: 1, in: w) == 4)
+    #expect(s.placements[2] == .tiled(area2))
+    #expect(s.focused == 2)
+    #expect(s.visibleWorkspace == [1: 0, 2: 1])
+    w.send(2, to: 4)
+    s = w.snapshot()
+    #expect(workspace(of: 2, in: w) == 4)
+    #expect(s.focused == nil)
+    #expect(s.visibleWorkspace == [1: 0, 2: 1])
+}
+
+@Test func sendKeepsFocusOnOtherMonitor() {
+    let w = tiledWorld([1, 2], on: M2)
+    w.addWindow(window(3, on: M1))
+    w.externalFocus(3)
+    w.send(1, to: 4)
+    #expect(workspace(of: 1, in: w) == 4)
+    #expect(w.snapshot().focused == 3)
+}
+
+@Test func sendToUnavailableWorkspaceIsNoOp() {
+    let w = tiledWorld([1], on: E1, in: makeTwoExternalWorld())
+    w.send(1, to: 0)
+    #expect(workspace(of: 1, in: w) == 1)
+}
+
+@Test func dropPreviewMatchesResult() {
+    let points = [
+        left1.center, Point(x: 62, y: 507.5), Point(x: 1500, y: 10), Point(x: 5, y: 975), rightTop1.center,
+        area2.center, Point(x: 1624, y: 700), Point(x: 4060, y: 1430),
+    ]
+    for p in points {
+        let w = tiledWorld([1, 2, 3])
+        w.addWindow(window(4, on: M2))
+        let preview = w.dropPreview(3, at: p)
+        w.drop(3, at: p)
+        #expect(preview != nil)
+        #expect(tiles(w)[3] == preview)
+    }
+}
+
+@Test func dropPreviewIsNilWhenNothingWouldChange() {
+    let w = tiledWorld([1, 2, 3])
+    #expect(w.dropPreview(3, at: rightBottom1.center) == nil)
+    #expect(w.dropPreview(3, at: Point(x: 756, y: 500)) == nil)
+    #expect(w.dropPreview(3, at: Point(x: 1130.5, y: 480)) == nil)
+    #expect(w.dropPreview(99, at: left1.center) == nil)
+    w.drop(3, at: rightBottom1.center)
+    #expect(tiles(w) == [1: left1, 2: rightTop1, 3: rightBottom1])
+}
+
+@Test func finishDragDropsWhenSizeUnchanged() {
+    let w = tiledWorld([1, 2])
+    w.finishDrag(1, from: left1, to: Rect(x: 900, y: 60, w: 739.5, h: 925), at: right1.center)
+    #expect(tiles(w) == [1: right1, 2: left1])
+}
+
+@Test func finishDragResizesWhenSizeChanged() {
+    func close(_ a: [WindowID: Rect], _ b: [WindowID: Rect]) -> Bool {
+        a.keys == b.keys && a.allSatisfy { id, r in
+            b[id].map { abs($0.x - r.x) + abs($0.y - r.y) + abs($0.w - r.w) + abs($0.h - r.h) < 0.001 } ?? false
+        }
+    }
+    let w = tiledWorld([1, 2])
+    w.finishDrag(1, from: left1, to: Rect(x: 12, y: 45, w: 839, h: 925), at: right1.center)
+    #expect(close(tiles(w), [1: Rect(x: 12, y: 45, w: 839, h: 925), 2: Rect(x: 861, y: 45, w: 639, h: 925)]))
+    w.finishDrag(2, from: Rect(x: 861, y: 45, w: 639, h: 925), to: Rect(x: 661, y: 45, w: 839, h: 925), at: left1.center)
+    #expect(close(tiles(w), [1: Rect(x: 12, y: 45, w: 639, h: 925), 2: Rect(x: 661, y: 45, w: 839, h: 925)]))
+    w.finishDrag(1, from: Rect(x: 12, y: 45, w: 639, h: 925), to: Rect(x: 112, y: 45, w: 539, h: 925), at: left1.center)
+    #expect(close(tiles(w), [1: Rect(x: 12, y: 45, w: 639, h: 925), 2: Rect(x: 661, y: 45, w: 839, h: 925)]))
+}
+
+@Test func finishDragMovesHorizontalDividers() {
+    let w = tiledWorld([1, 2, 3])
+    w.finishDrag(2, from: rightTop1, to: Rect(x: 761, y: 45, w: 739, h: 517.5), at: left1.center)
+    #expect(tiles(w) == [1: left1, 2: Rect(x: 761, y: 45, w: 739, h: 517.5), 3: Rect(x: 761, y: 572.5, w: 739, h: 397.5)])
+    w.finishDrag(3, from: Rect(x: 761, y: 572.5, w: 739, h: 397.5), to: rightBottom1, at: left1.center)
+    #expect(tiles(w) == [1: left1, 2: rightTop1, 3: rightBottom1])
+    w.finishDrag(3, from: rightBottom1, to: Rect(x: 761, y: 512.5, w: 739, h: 400), at: left1.center)
+    #expect(tiles(w) == [1: left1, 2: rightTop1, 3: rightBottom1])
+}
+
+@Test func draggingFullscreenWindowChangesNothing() {
+    let w = tiledWorld([1, 2])
+    w.addWindow(window(3, on: M1, app: "Notes", isDialog: true))
+    let floated = Rect(x: 100, y: 100, w: 400, h: 300)
+    _ = w.perform(.fullscreen)
+    w.finishDrag(3, from: area1, to: Rect(x: 212, y: 245, w: 1488, h: 925), at: Point(x: 2800, y: 700))
+    #expect(workspace(of: 3, in: w) == 0)
+    _ = w.perform(.fullscreen)
+    #expect(w.snapshot().placements[3] == .floating(floated))
+
+    w.externalFocus(1)
+    _ = w.perform(.fullscreen)
+    #expect(w.dropPreview(1, at: right1.center) == nil)
+    w.drop(1, at: right1.center)
+    w.finishDrag(1, from: area1, to: Rect(x: 12, y: 45, w: 1388, h: 925), at: right1.center)
+    _ = w.perform(.fullscreen)
+    #expect(tiles(w) == [1: left1, 2: right1])
+}
+
+@Test func swappingWithFullscreenWindowOnOtherMonitorLeavesFullscreen() {
+    let w = tiledWorld([1, 2])
+    w.addWindow(window(3, on: M2))
+    _ = w.perform(.fullscreen)
+    w.drop(1, at: area2.center)
+    #expect(tiles(w) == [1: area2, 2: right1, 3: left1])
+}

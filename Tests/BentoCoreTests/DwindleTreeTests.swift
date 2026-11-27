@@ -141,3 +141,95 @@ private func tree(_ ids: [WindowID]) -> DwindleTree {
     t.replace(2, with: 3)
     #expect(t.frames(in: a, gapsIn: 10) == [1: before[1]!, 3: before[2]!])
 }
+
+@Test func insertBesidePutsWindowOnThatSide() {
+    let half = Rect(x: 505, y: 0, w: 495, h: 600)
+    var t = tree([1, 2])
+    t.insert(3, beside: 1, .left)
+    #expect(t.frames(in: A, gapsIn: 10) == [3: Rect(x: 0, y: 0, w: 242.5, h: 600), 1: Rect(x: 252.5, y: 0, w: 242.5, h: 600), 2: half])
+    t = tree([1, 2])
+    t.insert(3, beside: 1, .right)
+    #expect(t.frames(in: A, gapsIn: 10) == [1: Rect(x: 0, y: 0, w: 242.5, h: 600), 3: Rect(x: 252.5, y: 0, w: 242.5, h: 600), 2: half])
+    t = tree([1, 2])
+    t.insert(3, beside: 1, .up)
+    #expect(t.frames(in: A, gapsIn: 10) == [3: Rect(x: 0, y: 0, w: 495, h: 295), 1: Rect(x: 0, y: 305, w: 495, h: 295), 2: half])
+    t = tree([1, 2])
+    t.insert(3, beside: 1, .down)
+    #expect(t.frames(in: A, gapsIn: 10) == [1: Rect(x: 0, y: 0, w: 495, h: 295), 3: Rect(x: 0, y: 305, w: 495, h: 295), 2: half])
+}
+
+@Test func insertInCornerTakesQuarter() {
+    var t = tree([1, 2])
+    t.resize(1, dx: 100, dy: 0, area: A, gapsIn: 10)
+    t.insert(3, left: true, top: true)
+    #expect(t.frames(in: A, gapsIn: 10) == [
+        3: Rect(x: 0, y: 0, w: 495, h: 295), 1: Rect(x: 0, y: 305, w: 495, h: 295), 2: Rect(x: 505, y: 0, w: 495, h: 600),
+    ])
+    t = tree([1, 2])
+    t.insert(3, left: false, top: false)
+    #expect(t.frames(in: A, gapsIn: 10) == [
+        1: Rect(x: 0, y: 0, w: 495, h: 600), 2: Rect(x: 505, y: 0, w: 495, h: 295), 3: Rect(x: 505, y: 305, w: 495, h: 295),
+    ])
+    t = tree([1, 2])
+    t.toggleSplit(of: 2)
+    t.insert(3, left: false, top: true)
+    #expect(t.frames(in: A, gapsIn: 10) == [
+        1: Rect(x: 0, y: 0, w: 495, h: 295), 3: Rect(x: 505, y: 0, w: 495, h: 295), 2: Rect(x: 0, y: 305, w: 1000, h: 295),
+    ])
+    t = tree([1, 2])
+    t.toggleSplit(of: 2)
+    t.insert(3, left: true, top: false)
+    #expect(t.frames(in: A, gapsIn: 10) == [
+        1: Rect(x: 0, y: 0, w: 1000, h: 295), 3: Rect(x: 0, y: 305, w: 495, h: 295), 2: Rect(x: 505, y: 305, w: 495, h: 295),
+    ])
+}
+
+@Test func insertInCornerWithOneWindowTakesHalfOnThatSide() {
+    var t = tree([1])
+    t.insert(3, left: false, top: true)
+    #expect(t.frames(in: A, gapsIn: 10) == [1: Rect(x: 0, y: 0, w: 495, h: 600), 3: Rect(x: 505, y: 0, w: 495, h: 600)])
+    t = tree([1])
+    t.insert(3, left: true, top: false)
+    #expect(t.frames(in: A, gapsIn: 10) == [3: Rect(x: 0, y: 0, w: 495, h: 600), 1: Rect(x: 505, y: 0, w: 495, h: 600)])
+    t = DwindleTree()
+    t.insert(3, left: true, top: true)
+    #expect(t.frames(in: A, gapsIn: 10) == [3: A])
+}
+
+@Test func moveEdgeMovesDividerOnThatSide() {
+    var t = tree([1, 2, 3])
+    t.moveEdge(of: 3, .left, by: -100, area: A, gapsIn: 10)
+    #expect(t.frames(in: A, gapsIn: 10)[3] == Rect(x: 405, y: 305, w: 595, h: 295))
+    #expect(t.frames(in: A, gapsIn: 10)[1] == Rect(x: 0, y: 0, w: 395, h: 600))
+    t = tree([1, 2, 3])
+    t.moveEdge(of: 3, .up, by: 60, area: A, gapsIn: 10)
+    #expect(t.frames(in: A, gapsIn: 10)[3] == Rect(x: 505, y: 365, w: 495, h: 235))
+    #expect(t.frames(in: A, gapsIn: 10)[2] == Rect(x: 505, y: 0, w: 495, h: 355))
+    t = tree([1, 2, 3])
+    t.moveEdge(of: 1, .right, by: 100, area: A, gapsIn: 10)
+    #expect(t.frames(in: A, gapsIn: 10)[1] == Rect(x: 0, y: 0, w: 595, h: 600))
+    t = tree([1, 2, 3])
+    t.moveEdge(of: 2, .down, by: -60, area: A, gapsIn: 10)
+    #expect(t.frames(in: A, gapsIn: 10)[2] == Rect(x: 505, y: 0, w: 495, h: 235))
+    #expect(t.frames(in: A, gapsIn: 10)[3] == Rect(x: 505, y: 245, w: 495, h: 355))
+}
+
+@Test func moveEdgeUsesDividerOnThatSideNotTheNearestOne() {
+    var t = tree([1, 2])
+    t.insert(3, beside: 2, .right)
+    t.moveEdge(of: 2, .left, by: 40, area: A, gapsIn: 10)
+    let f = t.frames(in: A, gapsIn: 10)
+    #expect(f[1] == Rect(x: 0, y: 0, w: 535, h: 600))
+    #expect(f[2]?.x == 545)
+}
+
+@Test func moveEdgeWithoutDividerIsNoOp() {
+    var t = tree([1, 2, 3])
+    t.moveEdge(of: 1, .left, by: 50, area: A, gapsIn: 10)
+    t.moveEdge(of: 1, .up, by: 50, area: A, gapsIn: 10)
+    t.moveEdge(of: 1, .down, by: 50, area: A, gapsIn: 10)
+    t.moveEdge(of: 3, .right, by: 50, area: A, gapsIn: 10)
+    t.moveEdge(of: 3, .down, by: 50, area: A, gapsIn: 10)
+    t.moveEdge(of: 2, .up, by: 50, area: A, gapsIn: 10)
+    #expect(t.frames(in: A, gapsIn: 10) == tree([1, 2, 3]).frames(in: A, gapsIn: 10))
+}
