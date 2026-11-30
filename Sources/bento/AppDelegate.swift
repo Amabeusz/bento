@@ -30,6 +30,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var unknownKeys: [String] = []
     private var drag: Drag?
     private var grab: Grab?
+    private var pressStart: [WindowID: Rect] = [:]
     private let dropPreview = DropPreview()
     private var lastFocusDisturbance = ContinuousClock.now - .seconds(1)
     private var pendingReveal: WindowID?
@@ -279,7 +280,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard drag == nil, world != nil, NSEvent.pressedMouseButtons == 1, let old, applier?.wroteRecently(id) == false
         else { return }
         let p = cursor()
-        if grab == nil, new.inset(by: -8).contains(p) { grab = Grab(id: id, start: old, last: new) }
+        if pressStart[id] == nil { pressStart[id] = old }
+        if grab == nil, new.inset(by: -8).contains(p) { grab = Grab(id: id, start: pressStart[id] ?? old, last: new) }
         guard let grab, grab.id == id else { return }
         self.grab?.last = new
         borders.updateFrame(id, new)
@@ -327,6 +329,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             scheduleFrameCheck(id, after: grab?.id == id ? 16 : 150)
             return
         }
+        pressStart[id] = nil
         let released = grab?.id == id ? grab : nil
         if released != nil {
             grab = nil
