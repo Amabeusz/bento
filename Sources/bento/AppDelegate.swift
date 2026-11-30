@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private struct Grab {
         let id: WindowID
         let start: Rect
+        var last: Rect
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -278,8 +279,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard drag == nil, world != nil, NSEvent.pressedMouseButtons == 1, let old, applier?.wroteRecently(id) == false
         else { return }
         let p = cursor()
-        if grab == nil, new.inset(by: -8).contains(p) { grab = Grab(id: id, start: old) }
+        if grab == nil, new.inset(by: -8).contains(p) { grab = Grab(id: id, start: old, last: new) }
         guard let grab, grab.id == id else { return }
+        self.grab?.last = new
         borders.updateFrame(id, new)
         if new.hasSize(of: grab.start) {
             showDropTarget(for: id, at: p)
@@ -307,10 +309,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         dropPreview.hide()
     }
 
-    private func finishDrag(_ id: WindowID, from start: Rect, to frame: Rect, at p: Point) {
+    private func finishDrag(_ id: WindowID, from start: Rect, to frame: Rect, moved: Bool, at p: Point) {
         guard let world else { return }
         let focused = world.snapshot().focused
-        if frame.hasSize(of: start), let n = bars.workspace(at: p) {
+        if moved, let n = bars.workspace(at: p) {
             world.send(id, to: n)
         } else {
             world.finishDrag(id, from: start, to: frame, at: p)
@@ -331,7 +333,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             hideDropTarget()
         }
         guard let world, let applier, let w = tracker?.window(id) else { return }
-        if let released { finishDrag(id, from: released.start, to: w.frame, at: cursor()) }
+        if let released {
+            let moved = released.last.hasSize(of: released.start)
+            var frame = w.frame
+            if case .tiled = world.snapshot().placements[id], moved {
+                frame.w = released.start.w
+                frame.h = released.start.h
+            }
+            finishDrag(id, from: released.start, to: frame, moved: moved, at: cursor())
+        }
         guard !applier.wroteRecently(id) else { return }
         let frame = w.frame
         let s = world.snapshot()
@@ -455,7 +465,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let d = drag, d.button == button else { return }
             drag = nil
             guard d.action == .move else { return }
-            finishDrag(d.id, from: d.frame, to: d.frame, at: p)
+            finishDrag(d.id, from: d.frame, to: d.frame, moved: true, at: p)
             if !d.isFloating, case .tiled(let r) = world.snapshot().placements[d.id] { applier?.place(d.id, r) }
         case .moved(let p):
             guard loader.current.followMouse, settings?.isUnderMouse != true else { return }
