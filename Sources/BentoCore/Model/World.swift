@@ -189,9 +189,9 @@ public final class World {
 
     public func addWindow(_ w: WindowInfo, at now: Double? = nil) {
         guard windows[w.id] == nil else { return }
-        let monitor = focusedMonitor == nil
-            ? monitors.first { $0.frame.contains(w.frame.center) } ?? monitors.first
-            : currentMonitor
+        let onScreen = monitors.first { $0.frame.contains(w.frame.center) }
+        let monitor = focusedMonitor == nil ? onScreen ?? monitors.first
+            : shouldFloat(w) ? onScreen ?? currentMonitor : currentMonitor
         let saved = remembered.removeValue(forKey: w.id)
             .flatMap { $0.app == w.app && available.contains($0.workspace) ? $0.workspace : nil }
             ?? now.flatMap { reopened(w.app, at: $0) }

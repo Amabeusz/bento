@@ -370,7 +370,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
            tracker?.window(id)?.pid != NSWorkspace.shared.frontmostApplication?.processIdentifier { return }
         pendingReveal = nil
         guard case .parked = world.snapshot().placements[id] else {
+            let before = world.snapshot().focused
             world.externalFocus(id)
+            guard before != id else { return }
             applyLayout()
             return
         }

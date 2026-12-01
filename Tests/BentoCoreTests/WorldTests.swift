@@ -1601,3 +1601,12 @@ private func tiles(_ w: World) -> [WindowID: Rect] {
     w.drop(1, at: area2.center)
     #expect(tiles(w) == [1: area2, 2: right1, 3: left1])
 }
+
+@Test func dialogWithoutTiledParentJoinsTheMonitorItIsOn() {
+    let w = makeWorld()
+    w.addWindow(window(1, on: M2))
+    w.externalFocus(1)
+    w.addWindow(window(2, on: M1, app: "VERTO", isDialog: true))
+    _ = w.perform(.workspace(2))
+    #expect(w.snapshot().placements[2] == .floating(window(2, on: M1).frame))
+}
