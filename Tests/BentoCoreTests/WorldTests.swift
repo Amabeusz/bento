@@ -1610,3 +1610,27 @@ private func tiles(_ w: World) -> [WindowID: Rect] {
     _ = w.perform(.workspace(2))
     #expect(w.snapshot().placements[2] == .floating(window(2, on: M1).frame))
 }
+
+@Test func refusedSizeBecomesMinimum() {
+    let w = tiledWorld([1, 2])
+    #expect(w.noteRefusal(2, target: right1, actual: Rect(x: right1.x, y: right1.y, w: 900, h: right1.h)))
+    let t = tiles(w)
+    #expect(abs(t[2]!.w - 900) < 0.001)
+    #expect(abs(t[1]!.maxX + 10 - t[2]!.minX) < 0.001)
+}
+
+@Test func smallOvershootIsNotAMinimum() {
+    let w = tiledWorld([1, 2])
+    #expect(!w.noteRefusal(2, target: right1, actual: Rect(x: right1.x, y: right1.y, w: right1.w + 20, h: right1.h + 20)))
+    #expect(tiles(w) == [1: left1, 2: right1])
+}
+
+@Test func replacedTabKeepsMinimum() {
+    let w = tiledWorld([1, 2])
+    _ = w.noteRefusal(2, target: right1, actual: Rect(x: right1.x, y: right1.y, w: 900, h: right1.h))
+    let before = tiles(w)
+    w.replaceWindow(2, with: window(3, on: M1))
+    let after = tiles(w)
+    #expect(after[3] == before[2])
+    #expect(after[1] == before[1])
+}

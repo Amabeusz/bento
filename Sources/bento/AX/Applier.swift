@@ -1,4 +1,5 @@
 import BentoCore
+import Foundation
 
 @MainActor
 final class Applier {
@@ -6,6 +7,7 @@ final class Applier {
     private var plan = ApplyPlan()
     private var lastWrite: [WindowID: ContinuousClock.Instant] = [:]
     private var snapBack = SnapBack()
+    var onRefused: (WindowID, Rect, Rect) -> Void = { _, _, _ in }
 
     init(tracker: WindowTracker) {
         self.tracker = tracker
@@ -19,7 +21,14 @@ final class Applier {
 
     func place(_ id: WindowID, _ frame: Rect) {
         tracker.window(id)?.frame = frame
-        lastWrite[id] = .now
+        let at = ContinuousClock.now
+        lastWrite[id] = at
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(300)) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.lastWrite[id] == at, let actual = self.tracker.window(id)?.frame else { return }
+                self.onRefused(id, frame, actual)
+            }
+        }
     }
 
     func wroteRecently(_ id: WindowID) -> Bool {

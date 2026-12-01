@@ -8,6 +8,16 @@ public struct Point: Equatable, Sendable {
     }
 }
 
+public struct Size: Equatable, Sendable {
+    public var w: Double
+    public var h: Double
+
+    public init(w: Double, h: Double) {
+        self.w = w
+        self.h = h
+    }
+}
+
 public struct Insets: Equatable, Sendable {
     public var top: Double
     public var right: Double

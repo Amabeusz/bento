@@ -109,6 +109,7 @@ public final class World {
     private var trees: [Int: DwindleTree] = [:]
     private var floating: [WindowID: Rect] = [:]
     private var fullscreen: Set<WindowID> = []
+    private var minimums: [WindowID: Size] = [:]
     private var sticky: Set<WindowID> = []
     private var history: [WindowID] = []
     private var focused: WindowID?
@@ -222,6 +223,7 @@ public final class World {
         workspaceOf[id] = nil
         floating[id] = nil
         free?[id] = nil
+        minimums[id] = nil
         sticky.remove(id)
         history.removeAll { $0 == id }
         if focused == id { focused = lastFocused(in: n) }
@@ -239,6 +241,7 @@ public final class World {
         workspaceOf[new.id] = n
         trees[n]?.replace(old, with: new.id)
         floating[new.id] = floating.removeValue(forKey: old)
+        minimums[new.id] = minimums.removeValue(forKey: old)
         if let f = free?.removeValue(forKey: old) { free?[new.id] = f }
         if fullscreen.remove(old) != nil { fullscreen.insert(new.id) }
         if sticky.remove(old) != nil { sticky.insert(new.id) }
@@ -292,7 +295,7 @@ public final class World {
             } else if let f = floating[id] {
                 floating[id] = clamped(Rect(x: f.x, y: f.y, w: f.w + dx, h: f.h + dy), from: f)
             } else {
-                trees[n]?.resize(id, dx: dx, dy: dy, area: area(of: n), gapsIn: config.gapsIn)
+                trees[n]?.resize(id, dx: dx, dy: dy, area: area(of: n), gapsIn: config.gapsIn, minimums: minimums)
             }
             return []
         case .toggleSplit:
@@ -386,9 +389,21 @@ public final class World {
                 (.up, frame.minY - start.minY), (.down, frame.maxY - start.maxY),
             ]
             for (edge, d) in edges where abs(d) > 1 {
-                trees[n]?.moveEdge(of: id, edge, by: d, area: area(of: n), gapsIn: config.gapsIn)
+                trees[n]?.moveEdge(of: id, edge, by: d, area: area(of: n), gapsIn: config.gapsIn, minimums: minimums)
             }
         }
+    }
+
+    public static let minimumOvershoot = 24.0
+
+    public func noteRefusal(_ id: WindowID, target: Rect, actual: Rect) -> Bool {
+        let old = minimums[id] ?? Size(w: 0, h: 0)
+        var new = old
+        if actual.w - target.w >= Self.minimumOvershoot { new.w = max(old.w, actual.w) }
+        if actual.h - target.h >= Self.minimumOvershoot { new.h = max(old.h, actual.h) }
+        guard new != old else { return false }
+        minimums[id] = new
+        return true
     }
 
     public func send(_ id: WindowID, to n: Int) {
@@ -409,7 +424,7 @@ public final class World {
               let m = monitors.first(where: { $0.frame.contains(p) }), let n = visible[m.id]
         else { return nil }
         let area = tilingArea(m)
-        let target = trees[n]?.frames(in: area, gapsIn: config.gapsIn).first { $0.key != id && $0.value.contains(p) }
+        let target = trees[n]?.frames(in: area, gapsIn: config.gapsIn, minimums: minimums).first { $0.key != id && $0.value.contains(p) }
         var changed = [source: home]
         changed[source]?.remove(id)
         var tree = n == source ? changed[source]! : trees[n] ?? DwindleTree()
@@ -432,8 +447,8 @@ public final class World {
             return nil
         }
         changed[n] = tree
-        guard let frame = tree.frames(in: area, gapsIn: config.gapsIn)[id],
-              n != source || frame != home.frames(in: area, gapsIn: config.gapsIn)[id]
+        guard let frame = tree.frames(in: area, gapsIn: config.gapsIn, minimums: minimums)[id],
+              n != source || frame != home.frames(in: area, gapsIn: config.gapsIn, minimums: minimums)[id]
         else { return nil }
         return Landing(trees: changed, partner: partner, frame: frame)
     }
@@ -455,7 +470,7 @@ public final class World {
 
     public func resizeTiled(_ id: WindowID, dx: Double, dy: Double) {
         guard let n = workspaceOf[id] else { return }
-        trees[n]?.resize(id, dx: dx, dy: dy, area: area(of: n), gapsIn: config.gapsIn)
+        trees[n]?.resize(id, dx: dx, dy: dy, area: area(of: n), gapsIn: config.gapsIn, minimums: minimums)
     }
 
     public func snapshot() -> LayoutSnapshot {
@@ -499,7 +514,7 @@ public final class World {
 
     private func layoutFrames(of n: Int, on home: MonitorInfo) -> [WindowID: Rect] {
         let area = tilingArea(home)
-        let tiles = trees[n]?.frames(in: area, gapsIn: config.gapsIn) ?? [:]
+        let tiles = trees[n]?.frames(in: area, gapsIn: config.gapsIn, minimums: minimums) ?? [:]
         var frames: [WindowID: Rect] = [:]
         for (id, ws) in workspaceOf where ws == n {
             frames[id] = fullscreen.contains(id) ? area : free?[id] ?? floating[id] ?? tiles[id] ?? area
@@ -561,7 +576,7 @@ public final class World {
 
     private func tile(fromFloating id: WindowID, toward dir: Direction, on n: Int) -> WindowID? {
         guard workspaceOf[id] == n, let frame = floating[id] else { return nil }
-        let tiles = (trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn) ?? [:]).sorted { $0.key < $1.key }
+        let tiles = (trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn, minimums: minimums) ?? [:]).sorted { $0.key < $1.key }
         return overviewNeighbor(from: 0, in: [frame] + tiles.map(\.value), toward: dir).map { tiles[$0 - 1].key }
             ?? history.first { trees[n]?.contains($0) == true }
     }
@@ -644,7 +659,7 @@ public final class World {
     }
 
     private func float(_ id: WindowID, on n: Int) {
-        floating[id] = trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn)[id] ?? windows[id]?.frame
+        floating[id] = trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn, minimums: minimums)[id] ?? windows[id]?.frame
         trees[n]?.remove(id)
     }
 
@@ -670,7 +685,7 @@ public final class World {
     private func placeOverItsApp(_ w: WindowInfo) {
         guard let parent = history.first(where: { $0 != w.id && windows[$0]?.app == w.app && floating[$0] == nil }),
               let n = workspaceOf[parent], let home = homeMonitor(of: n),
-              let p = free?[parent] ?? trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn)[parent]
+              let p = free?[parent] ?? trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn, minimums: minimums)[parent]
         else { return }
         workspaceOf[w.id] = n
         let centered = Rect(x: p.center.x - w.frame.w / 2, y: p.center.y - w.frame.h / 2, w: w.frame.w, h: w.frame.h)

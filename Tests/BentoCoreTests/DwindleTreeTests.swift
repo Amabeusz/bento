@@ -233,3 +233,38 @@ private func tree(_ ids: [WindowID]) -> DwindleTree {
     t.moveEdge(of: 2, .up, by: 50, area: A, gapsIn: 10)
     #expect(t.frames(in: A, gapsIn: 10) == tree([1, 2, 3]).frames(in: A, gapsIn: 10))
 }
+
+private func column(_ ids: [WindowID]) -> DwindleTree {
+    var t = DwindleTree()
+    t.insert(ids[0], splitting: nil, area: A, gapsIn: 10)
+    for (above, id) in zip(ids, ids.dropFirst()) { t.insert(id, beside: above, .down) }
+    return t
+}
+
+private func near(_ a: Double, _ b: Double) -> Bool { abs(a - b) < 0.001 }
+
+@Test func framesRespectMinimumOfNestedWindow() {
+    let f = column([1, 2, 3]).frames(in: A, gapsIn: 10, minimums: [2: Size(w: 0, h: 200)])
+    #expect(near(f[2]!.h, 200))
+    #expect(near(f[1]!.minY, 0) && near(f[1]!.maxY + 10, f[2]!.minY) && near(f[2]!.maxY + 10, f[3]!.minY))
+    #expect(near(f[3]!.maxY, 600))
+}
+
+@Test func moveEdgeStopsAtNeighboursMinimum() {
+    let mins = [WindowID(2): Size(w: 0, h: 200)]
+    var t = column([1, 2, 3])
+    t.moveEdge(of: 1, .down, by: 200, area: A, gapsIn: 10, minimums: mins)
+    var f = t.frames(in: A, gapsIn: 10, minimums: mins)
+    #expect(near(f[1]!.h, 380))
+    #expect(near(f[2]!.h, 200))
+    #expect(near(t.frames(in: A, gapsIn: 10)[1]!.h, 380))
+    t.moveEdge(of: 1, .down, by: -50, area: A, gapsIn: 10, minimums: mins)
+    f = t.frames(in: A, gapsIn: 10, minimums: mins)
+    #expect(near(f[1]!.h, 330))
+}
+
+@Test func unfittingMinimumsSplitProportionally() {
+    let f = column([1, 2]).frames(in: A, gapsIn: 10, minimums: [1: Size(w: 0, h: 400), 2: Size(w: 0, h: 200)])
+    #expect(near(f[1]!.h, 395))
+    #expect(near(f[2]!.h, 195) && near(f[2]!.maxY, 600))
+}

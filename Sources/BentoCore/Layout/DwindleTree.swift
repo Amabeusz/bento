@@ -55,10 +55,12 @@ public struct DwindleTree: Sendable {
         root = .split(horizontal: h, ratio: 0.5, first: inFirst ? corner : a, second: inFirst ? b : corner)
     }
 
-    public mutating func moveEdge(of id: WindowID, _ edge: Direction, by d: Double, area: Rect, gapsIn: Double) {
+    public mutating func moveEdge(
+        of id: WindowID, _ edge: Direction, by d: Double, area: Rect, gapsIn: Double, minimums: [WindowID: Size] = [:]
+    ) {
         guard let current = root else { return }
         var pending: Double? = d
-        root = Self.movingEdge(current, id, edge, area, gapsIn, &pending)
+        root = Self.movingEdge(current, id, edge, area, gapsIn, minimums, &pending)
     }
 
     public mutating func replace(_ old: WindowID, with new: WindowID) {
@@ -71,9 +73,9 @@ public struct DwindleTree: Sendable {
         root = Self.removing(current, id)
     }
 
-    public func frames(in area: Rect, gapsIn: Double) -> [WindowID: Rect] {
+    public func frames(in area: Rect, gapsIn: Double, minimums: [WindowID: Size] = [:]) -> [WindowID: Rect] {
         var result: [WindowID: Rect] = [:]
-        if let root { Self.layout(root, area, gapsIn, &result) }
+        if let root { Self.layout(root, area, gapsIn, minimums, &result) }
         return result
     }
 
@@ -82,11 +84,13 @@ public struct DwindleTree: Sendable {
         root = Self.toggling(current, id)
     }
 
-    public mutating func resize(_ id: WindowID, dx: Double, dy: Double, area: Rect, gapsIn: Double) {
+    public mutating func resize(
+        _ id: WindowID, dx: Double, dy: Double, area: Rect, gapsIn: Double, minimums: [WindowID: Size] = [:]
+    ) {
         guard let current = root else { return }
         var pendingDx: Double? = dx
         var pendingDy: Double? = dy
-        root = Self.resizing(current, id, area, gapsIn, &pendingDx, &pendingDy)
+        root = Self.resizing(current, id, area, gapsIn, minimums, &pendingDx, &pendingDy)
     }
 
     public mutating func swap(_ a: WindowID, _ b: WindowID) {
@@ -125,6 +129,29 @@ public struct DwindleTree: Sendable {
 
     private static func clamp(_ ratio: Double) -> Double { min(0.9, max(0.1, ratio)) }
 
+    private static func minimum(_ node: Node, _ horizontal: Bool, _ mins: [WindowID: Size], _ gap: Double) -> Double {
+        switch node {
+        case .leaf(let w):
+            return (horizontal ? mins[w]?.w : mins[w]?.h) ?? 0
+        case .split(let h, _, let a, let b):
+            let (ma, mb) = (minimum(a, horizontal, mins, gap), minimum(b, horizontal, mins, gap))
+            return h == horizontal ? ma + mb + gap : max(ma, mb)
+        }
+    }
+
+    private static func fitted(
+        _ ratio: Double, _ rect: Rect, _ horizontal: Bool, _ a: Node, _ b: Node, _ mins: [WindowID: Size], _ gap: Double
+    ) -> Double {
+        let r = clamp(ratio)
+        guard !mins.isEmpty else { return r }
+        let length = horizontal ? rect.w : rect.h
+        let (ma, mb) = (minimum(a, horizontal, mins, gap), minimum(b, horizontal, mins, gap))
+        let lo = (ma + gap / 2) / length
+        let hi = 1 - (mb + gap / 2) / length
+        guard lo <= hi else { return ma / (ma + mb) }
+        return min(max(r, lo), hi)
+    }
+
     private static func children(of rect: Rect, horizontal: Bool, ratio: Double, gap: Double) -> (Rect, Rect) {
         if horizontal {
             let left = rect.w * ratio
@@ -140,14 +167,17 @@ public struct DwindleTree: Sendable {
         )
     }
 
-    private static func layout(_ node: Node, _ rect: Rect, _ gap: Double, _ out: inout [WindowID: Rect]) {
+    private static func layout(
+        _ node: Node, _ rect: Rect, _ gap: Double, _ mins: [WindowID: Size], _ out: inout [WindowID: Rect]
+    ) {
         switch node {
         case .leaf(let w):
             out[w] = rect
         case .split(let horizontal, let ratio, let a, let b):
-            let (ra, rb) = children(of: rect, horizontal: horizontal, ratio: ratio, gap: gap)
-            layout(a, ra, gap, &out)
-            layout(b, rb, gap, &out)
+            let r = fitted(ratio, rect, horizontal, a, b, mins, gap)
+            let (ra, rb) = children(of: rect, horizontal: horizontal, ratio: r, gap: gap)
+            layout(a, ra, gap, mins, &out)
+            layout(b, rb, gap, mins, &out)
         }
     }
 
@@ -190,34 +220,36 @@ public struct DwindleTree: Sendable {
     }
 
     private static func resizing(
-        _ node: Node, _ id: WindowID, _ rect: Rect, _ gap: Double,
+        _ node: Node, _ id: WindowID, _ rect: Rect, _ gap: Double, _ mins: [WindowID: Size],
         _ dx: inout Double?, _ dy: inout Double?
     ) -> Node {
         guard case .split(let h, var r, let a, let b) = node, node.contains(id) else { return node }
-        let (ra, rb) = children(of: rect, horizontal: h, ratio: r, gap: gap)
+        let (ra, rb) = children(of: rect, horizontal: h, ratio: fitted(r, rect, h, a, b, mins, gap), gap: gap)
         let inFirst = a.contains(id)
-        let na = inFirst ? resizing(a, id, ra, gap, &dx, &dy) : a
-        let nb = inFirst ? b : resizing(b, id, rb, gap, &dx, &dy)
+        let na = inFirst ? resizing(a, id, ra, gap, mins, &dx, &dy) : a
+        let nb = inFirst ? b : resizing(b, id, rb, gap, mins, &dx, &dy)
         if h, let d = dx {
-            r = clamp(r + (inFirst ? d : -d) / rect.w)
+            r = fitted(fitted(r, rect, h, a, b, mins, gap) + (inFirst ? d : -d) / rect.w, rect, h, a, b, mins, gap)
             dx = nil
         } else if !h, let d = dy {
-            r = clamp(r + (inFirst ? d : -d) / rect.h)
+            r = fitted(fitted(r, rect, h, a, b, mins, gap) + (inFirst ? d : -d) / rect.h, rect, h, a, b, mins, gap)
             dy = nil
         }
         return .split(horizontal: h, ratio: r, first: na, second: nb)
     }
 
     private static func movingEdge(
-        _ node: Node, _ id: WindowID, _ edge: Direction, _ rect: Rect, _ gap: Double, _ d: inout Double?
+        _ node: Node, _ id: WindowID, _ edge: Direction, _ rect: Rect, _ gap: Double, _ mins: [WindowID: Size],
+        _ d: inout Double?
     ) -> Node {
         guard case .split(let h, var r, let a, let b) = node, node.contains(id) else { return node }
-        let (ra, rb) = children(of: rect, horizontal: h, ratio: r, gap: gap)
+        let shown = fitted(r, rect, h, a, b, mins, gap)
+        let (ra, rb) = children(of: rect, horizontal: h, ratio: shown, gap: gap)
         let inFirst = a.contains(id)
-        let na = inFirst ? movingEdge(a, id, edge, ra, gap, &d) : a
-        let nb = inFirst ? b : movingEdge(b, id, edge, rb, gap, &d)
+        let na = inFirst ? movingEdge(a, id, edge, ra, gap, mins, &d) : a
+        let nb = inFirst ? b : movingEdge(b, id, edge, rb, gap, mins, &d)
         if let delta = d, h == (edge == .left || edge == .right), inFirst == (edge == .right || edge == .down) {
-            r = clamp(r + delta / (h ? rect.w : rect.h))
+            r = fitted(shown + delta / (h ? rect.w : rect.h), rect, h, a, b, mins, gap)
             d = nil
         }
         return .split(horizontal: h, ratio: r, first: na, second: nb)

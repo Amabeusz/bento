@@ -176,7 +176,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         tracker.managedWindows.sorted { $0.id < $1.id }.forEach { world.addWindow($0.info) }
         if let id = tracker.focusedWindowID() { world.externalFocus(id) }
         self.world = world
-        applier = Applier(tracker: tracker)
+        let applier = Applier(tracker: tracker)
+        applier.onRefused = { [weak self] id, target, actual in self?.noteRefusal(id, target: target, actual: actual) }
+        self.applier = applier
         applyLayout()
         animator.refreshContent()
     }
@@ -290,6 +292,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             hideDropTarget()
         }
+    }
+
+    private func noteRefusal(_ id: WindowID, target: Rect, actual: Rect) {
+        guard let world, NSEvent.pressedMouseButtons == 0, world.snapshot().placements[id] == .tiled(target),
+              world.noteRefusal(id, target: target, actual: actual)
+        else { return }
+        applyLayout()
     }
 
     private func cursor() -> Point {
