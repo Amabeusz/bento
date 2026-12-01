@@ -55,3 +55,11 @@ private let frame = Rect(x: 1285, y: 759, w: 1263, h: 669)
     let w = TabCandidate(id: 1, pid: 10, frame: frame)
     #expect(!isHiddenTab(w, onScreen: true, shown: [TabCandidate(id: 2, pid: 10, frame: frame)]))
 }
+
+@Test func zeroSizeWindowsAreNotTabs() {
+    let zero = Rect(x: 0, y: 0, w: 0, h: 0)
+    let closing = TabCandidate(id: 1, pid: 10, frame: zero)
+    let ghost = TabCandidate(id: 2, pid: 10, frame: zero)
+    #expect(pairTabSwaps(lost: [closing], gained: [ghost]) == [])
+    #expect(!isHiddenTab(ghost, onScreen: false, shown: [closing]))
+}

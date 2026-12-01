@@ -33,5 +33,5 @@ public func isHiddenTab(_ w: TabCandidate, onScreen: Bool, shown: [TabCandidate]
 }
 
 private func sameFrame(_ a: Rect, _ b: Rect) -> Bool {
-    abs(a.x - b.x) <= 2 && abs(a.y - b.y) <= 2 && abs(a.w - b.w) <= 2 && abs(a.h - b.h) <= 2
+    a.w > 0 && a.h > 0 && abs(a.x - b.x) <= 2 && abs(a.y - b.y) <= 2 && abs(a.w - b.w) <= 2 && abs(a.h - b.h) <= 2
 }

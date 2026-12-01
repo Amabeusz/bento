@@ -161,9 +161,19 @@ final class WindowTracker {
     }
 
     private func layer(of id: WindowID) -> Int {
+        (description(of: id)?[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+    }
+
+    private func hasArea(_ id: WindowID) -> Bool {
+        let bounds = description(of: id)?[kCGWindowBounds as String] as? NSDictionary
+        guard let bounds, let rect = CGRect(dictionaryRepresentation: bounds) else { return true }
+        return rect.width > 0 && rect.height > 0
+    }
+
+    private func description(of id: WindowID) -> [String: Any]? {
         var value = UnsafeRawPointer(bitPattern: UInt(id))
         let list = CGWindowListCreateDescriptionFromArray(CFArrayCreate(nil, &value, 1, nil)) as? [[String: Any]]
-        return (list?.first?[kCGWindowLayer as String] as? NSNumber)?.intValue ?? 0
+        return list?.first
     }
 
     private func settled(_ pid: pid_t) -> Bool {
@@ -172,7 +182,8 @@ final class WindowTracker {
     }
 
     private func isEligible(_ w: AXWindow, onScreen: Set<WindowID>, shown: [TabCandidate]) -> Bool {
-        isManagedWindowLayer(layer(of: w.id)) && !w.isPopup && !hidden.contains(w.pid) && !w.isMinimized && !w.isFullscreen
+        isManagedWindowLayer(layer(of: w.id)) && hasArea(w.id) && !w.isPopup && !hidden.contains(w.pid)
+            && !w.isMinimized && !w.isFullscreen
             && !isHiddenTab(candidate(w), onScreen: onScreen.contains(w.id), shown: shown)
     }
 
@@ -193,6 +204,7 @@ final class WindowTracker {
     }
 
     private func recheck(pid: pid_t? = nil) {
+        windows.values.filter { (pid == nil || $0.pid == pid) && description(of: $0.id) == nil }.forEach { forget($0.id, closed: true) }
         let onScreen = onScreenIDs()
         let checked = windows.values.filter { (pid == nil || $0.pid == pid) && settled($0.pid) }
         checked.forEach { lastFrame[$0.id] = $0.frame }
