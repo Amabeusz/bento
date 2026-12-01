@@ -11,9 +11,14 @@ private let M2 = MonitorInfo(id: 2, frame: Rect(x: 1512, y: 0, w: 2560, h: 1440)
 
     @Test func parkFrameAvoidsOtherMonitors() {
         let r = parkFrame(for: Rect(x: 0, y: 0, w: 800, h: 600), on: M1, monitors: [M1, M2])
-        #expect(r == Rect(x: -799, y: 981, w: 800, h: 600))
-        #expect(r.intersection(M2.frame) == nil)
+        #expect(r.intersection(M1.frame).map { $0.w * $0.h } ?? 0 <= 1)
+        #expect(r.intersection(M2.frame).map { $0.w * $0.h } ?? 0 <= 1)
         #expect(isParked(r, monitors: [M1, M2]))
+    }
+
+    @Test func parkFrameUsesAFreeBottomRightCornerOfAnotherMonitor() {
+        let r = parkFrame(for: Rect(x: 0, y: 0, w: 800, h: 600), on: M1, monitors: [M1, M2])
+        #expect(r == Rect(x: 4071, y: 1439, w: 800, h: 600))
     }
 
     @Test func parkedFrameDetected() {
