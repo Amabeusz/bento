@@ -29,6 +29,7 @@ final class WindowTracker {
     private var hidden: Set<pid_t> = []
     private var lastFrame: [WindowID: Rect] = [:]
     private var seenAt: [WindowID: TimeInterval] = [:]
+    private var focusedIn: [pid_t: WindowID] = [:]
     private static let appNotifications = [kAXWindowCreatedNotification, kAXFocusedWindowChangedNotification]
     private static let windowNotifications = [
         kAXWindowMiniaturizedNotification, kAXWindowDeminiaturizedNotification, kAXMovedNotification, kAXResizedNotification,
@@ -74,6 +75,7 @@ final class WindowTracker {
         onAppGone()
         retrying.remove(pid)
         hidden.remove(pid)
+        focusedIn[pid] = nil
         if let observer = observers.removeValue(forKey: pid) {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(observer), .commonModes)
         }
@@ -272,7 +274,7 @@ final class WindowTracker {
             recheckSoon(pid: w.pid)
         case kAXFocusedWindowChangedNotification:
             guard let w = discover(element) else { return }
-            recheck(pid: w.pid)
+            if focusedIn.updateValue(w.id, forKey: w.pid) != w.id { recheck(pid: w.pid) }
             if reported.contains(w.id) { onFocus(w.id) }
         case kAXUIElementDestroyedNotification:
             if let w = windows.values.first(where: { CFEqual($0.element, element) }) { closed(w) }
