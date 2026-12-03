@@ -142,6 +142,16 @@ public struct WindowRule: Equatable, Sendable {
         self.appPattern = appPattern
         self.titlePattern = titlePattern
     }
+
+    public func matches(_ w: WindowInfo) -> Bool {
+        matches(appPattern, w.app) && matches(titlePattern, w.title)
+    }
+
+    private func matches(_ pattern: String?, _ text: String) -> Bool {
+        guard let pattern else { return true }
+        guard let regex = try? Regex(pattern) else { return false }
+        return text.contains(regex)
+    }
 }
 
 public struct Config: Equatable, Sendable {
@@ -184,6 +194,7 @@ public struct Config: Equatable, Sendable {
     public var keyBinds: [KeyBind] = []
     public var mouseBinds: [MouseBind] = []
     public var floatRules: [WindowRule] = []
+    public var noAutoFocusRules: [WindowRule] = []
     public var clipboardHistorySize = 200
     public var keepAwakeOnLaunch = false
     public var terminal = "Terminal"

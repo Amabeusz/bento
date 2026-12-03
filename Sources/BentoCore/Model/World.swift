@@ -693,13 +693,7 @@ public final class World {
     }
 
     private func shouldFloat(_ w: WindowInfo) -> Bool {
-        w.isDialog || config.floatRules.contains { matches($0.appPattern, w.app) && matches($0.titlePattern, w.title) }
-    }
-
-    private func matches(_ pattern: String?, _ text: String) -> Bool {
-        guard let pattern else { return true }
-        guard let regex = try? Regex(pattern) else { return false }
-        return text.contains(regex)
+        w.isDialog || config.floatRules.contains { $0.matches(w) }
     }
 
     private func lastFocused(in n: Int) -> WindowID? {

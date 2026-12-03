@@ -114,4 +114,6 @@ bindm = $mod, mouse:273, resizewindow
 
 windowrule = float, app:^(System Settings|Calculator|Archive Utility)$
 windowrule = float, app:^Finder$, title:Info$
+# keep an app from taking focus by itself (e.g. modals opened by an agent); a click, ⌘Tab or the Dock still switches to it
+# windowrule = noautofocus, app:^VERTO$
 """

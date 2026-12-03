@@ -13,6 +13,8 @@ enum MouseEvent: Sendable {
 enum TapEvent: Sendable {
     case key(KeyChord)
     case mouse(MouseEvent)
+    case click(at: Point)
+    case command
     case permissions(PermissionChange)
 }
 
@@ -38,7 +40,7 @@ final class EventTap: @unchecked Sendable {
     static let rightButton = 273
     private static let types: [CGEventType] = [
         .keyDown, .leftMouseDown, .leftMouseDragged, .leftMouseUp,
-        .rightMouseDown, .rightMouseDragged, .rightMouseUp,
+        .rightMouseDown, .rightMouseDragged, .rightMouseUp, .flagsChanged,
     ]
 
     private let onEvent: @MainActor @Sendable (TapEvent) -> Void
@@ -48,6 +50,7 @@ final class EventTap: @unchecked Sendable {
     private var paused = false
     private var followMouse = false
     private var gesture: Int?
+    private var commandHeld = false
     private var port: CFMachPort?
     private var gate = InputPermissionGate()
 
@@ -143,6 +146,7 @@ final class EventTap: @unchecked Sendable {
         case .leftMouseDown, .rightMouseDown:
             let button = type == .leftMouseDown ? Self.leftButton : Self.rightButton
             let mods = modifiers(from: event.flags)
+            send(.click(at: p))
             let bound = lock.withLock {
                 gesture = nil
                 guard !paused, mouseBinds.contains(MouseChord(mods: mods, button: button)) else { return false }
@@ -167,6 +171,14 @@ final class EventTap: @unchecked Sendable {
             guard ended else { return false }
             send(.mouse(.up(button: button, at: p)))
             return true
+        case .flagsChanged:
+            let held = event.flags.contains(.maskCommand)
+            let touched = lock.withLock {
+                defer { commandHeld = held }
+                return held || commandHeld
+            }
+            if touched { send(.command) }
+            return false
         case .mouseMoved:
             send(.mouse(.moved(at: p)))
             return false

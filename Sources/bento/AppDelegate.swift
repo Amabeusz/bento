@@ -36,6 +36,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var pendingReveal: WindowID?
     private var refocusScheduled = false
     private var frameChecks: Set<WindowID> = []
+    private var lastInput: UserInput?
+    private var lastBounce = 0.0
     private let borders = BorderManager()
     private let animator = Animator()
     private let workspaceMemory = WorkspaceMemoryStore()
@@ -137,7 +139,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func startTiling() {
         let tracker = WindowTracker()
         tracker.onAdd = { [weak self] info in
+            let before = self?.world?.snapshot().focused
             self?.world?.addWindow(info, at: ProcessInfo.processInfo.systemUptime)
+            self?.keepFocus(from: info.id, on: before)
             self?.applyLayout(animated: true)
             self?.animator.refreshContent()
         }
@@ -377,6 +381,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let world else { return }
         if world.snapshot().pinned.contains(id),
            tracker?.window(id)?.pid != NSWorkspace.shared.frontmostApplication?.processIdentifier { return }
+        if keepFocus(from: id, on: world.snapshot().focused) { return }
         pendingReveal = nil
         guard case .parked = world.snapshot().placements[id] else {
             let before = world.snapshot().focused
@@ -389,6 +394,35 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(150)) { [weak self] in
             self?.revealIfIntended(id)
         }
+    }
+
+    @discardableResult
+    private func keepFocus(from id: WindowID, on current: WindowID?) -> Bool {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let world, let w = tracker?.window(id), let current, current != id,
+              refusesFocus(w.info, pid: w.pid, focusedPid: tracker?.window(current)?.pid,
+                           rules: loader.current.noAutoFocusRules, lastInput: lastInput, now: now)
+        else { return false }
+        world.externalFocus(current)
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == w.pid, now - lastBounce > 0.2 {
+            lastBounce = now
+            run([.focusWindow(current)])
+        }
+        return true
+    }
+
+    private func noteClick(at p: Point) {
+        guard !loader.current.noAutoFocusRules.isEmpty, let tracker else { return }
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let owner = list.lazy.compactMap { info -> Int32? in
+            guard let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value, pid != getpid(),
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bounds), r.contains(CGPoint(x: p.x, y: p.y))
+            else { return nil }
+            return pid
+        }.first
+        let managed = owner.flatMap { pid in tracker.allWindows.contains { $0.pid == pid } ? pid : nil }
+        lastInput = .click(app: managed, at: ProcessInfo.processInfo.systemUptime)
     }
 
     private func revealIfIntended(_ id: WindowID) {
@@ -414,6 +448,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         switch event {
         case .key(let chord): handleKey(chord)
         case .mouse(let mouse): handleMouse(mouse)
+        case .click(let p): noteClick(at: p)
+        case .command: lastInput = .command(at: ProcessInfo.processInfo.systemUptime)
         case .permissions(let change): permissionsChanged(change)
         }
     }
@@ -430,6 +466,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func handleKey(_ chord: KeyChord) {
         guard !isPaused, let world, let action = keyBinds[chord] else { return }
+        lastInput = .command(at: ProcessInfo.processInfo.systemUptime)
         run(world.perform(action))
         applyLayout(animated: true)
     }

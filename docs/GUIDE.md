@@ -200,4 +200,7 @@ bind = $mod, b, focusorlaunch, Safari
 ```ini
 windowrule = float, app:^(System Settings|Calculator|Archive Utility)$
 windowrule = float, app:^Finder$, title:Info$
+windowrule = noautofocus, app:^VERTO$
 ```
+
+`noautofocus` stops an app from taking focus by itself — for example when an agent drives it and it keeps opening modal windows. While you work in another app, Bento hands focus straight back to your window and raises it, so the app's new windows stay underneath and keep working there. A click on one of the app's windows, the Dock, <kbd>⌘</kbd> <kbd>Tab</kbd> or a Bento shortcut still switches to it, and while you work in the app itself its modals open as usual.

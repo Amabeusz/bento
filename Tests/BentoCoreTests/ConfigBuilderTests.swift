@@ -83,6 +83,13 @@ import Testing
     #expect(c.floatRules == [WindowRule(appPattern: "^Finder$", titlePattern: "Info$")])
 }
 
+@Test func noAutoFocusRule() throws {
+    let c = try parseConfig("windowrule = noautofocus, app:^VERTO$\nwindowrule = noautofocus, title:Pytanie")
+    #expect(c.noAutoFocusRules == [WindowRule(appPattern: "^VERTO$"), WindowRule(titlePattern: "Pytanie")])
+    #expect(c.floatRules.isEmpty)
+    #expect(throws: ConfigError(line: 1, message: "unknown window rule 'nofocus'")) { try parseConfig("windowrule = nofocus, app:x") }
+}
+
 @Test func invalidRegex() {
     #expect(throws: ConfigError(line: 1, message: "invalid regex '('")) { try parseConfig("windowrule = float, app:(") }
 }

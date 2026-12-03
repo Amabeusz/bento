@@ -130,7 +130,7 @@ private func applyMouseBind(_ value: String, _ line: Int, to config: inout Confi
 
 private func applyWindowRule(_ value: String, _ line: Int, to config: inout Config) throws(ConfigError) {
     let parts = commaSeparated(value)
-    guard parts[0] == "float" else {
+    guard parts[0] == "float" || parts[0] == "noautofocus" else {
         throw ConfigError(line: line, message: "unknown window rule '\(parts[0])'")
     }
     var rule = WindowRule()
@@ -146,7 +146,11 @@ private func applyWindowRule(_ value: String, _ line: Int, to config: inout Conf
     guard rule.appPattern != nil || rule.titlePattern != nil else {
         throw ConfigError(line: line, message: "windowrule needs app: or title:")
     }
-    config.floatRules.append(rule)
+    if parts[0] == "float" {
+        config.floatRules.append(rule)
+    } else {
+        config.noAutoFocusRules.append(rule)
+    }
 }
 
 private func action(dispatcher: String, argument: String, _ line: Int) throws(ConfigError) -> Action {
