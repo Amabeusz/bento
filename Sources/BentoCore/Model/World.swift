@@ -683,9 +683,11 @@ public final class World {
     }
 
     private func placeOverItsApp(_ w: WindowInfo) {
-        guard let parent = history.first(where: { $0 != w.id && windows[$0]?.app == w.app && floating[$0] == nil }),
+        let siblings = history.filter { $0 != w.id && windows[$0]?.app == w.app }
+        guard let parent = siblings.first(where: { floating[$0] == nil }) ?? siblings.first,
               let n = workspaceOf[parent], let home = homeMonitor(of: n),
               let p = free?[parent] ?? trees[n]?.frames(in: area(of: n), gapsIn: config.gapsIn, minimums: minimums)[parent]
+                ?? floating[parent]
         else { return }
         workspaceOf[w.id] = n
         let centered = Rect(x: p.center.x - w.frame.w / 2, y: p.center.y - w.frame.h / 2, w: w.frame.w, h: w.frame.h)

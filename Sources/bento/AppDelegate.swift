@@ -399,12 +399,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @discardableResult
     private func keepFocus(from id: WindowID, on current: WindowID?) -> Bool {
         let now = ProcessInfo.processInfo.systemUptime
-        guard let world, let w = tracker?.window(id), let current, current != id,
-              refusesFocus(w.info, pid: w.pid, focusedPid: tracker?.window(current)?.pid,
+        guard let world, let w = tracker?.window(id), current != id else { return false }
+        let frontmost = NSWorkspace.shared.frontmostApplication?.processIdentifier == w.pid
+        guard refusesFocus(w.info, pid: w.pid, frontmost: frontmost, focusedPid: current.flatMap { tracker?.window($0)?.pid },
                            rules: loader.current.noAutoFocusRules, lastInput: lastInput, now: now)
         else { return false }
+        guard let current else { return true }
         world.externalFocus(current)
-        if NSWorkspace.shared.frontmostApplication?.processIdentifier == w.pid, now - lastBounce > 0.2 {
+        if frontmost, now - lastBounce > 0.2 {
             lastBounce = now
             run([.focusWindow(current)])
         }

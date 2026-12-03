@@ -1303,7 +1303,7 @@ private func tiledRect(_ p: Placement) -> Rect? {
     _ = w.perform(.workspace(6))
     #expect(workspace(of: 1, in: w) == 5)
 
-    w.addWindow(window(2, on: M2, isDialog: true))
+    w.addWindow(window(2, on: M2, app: "Notes", isDialog: true))
     _ = w.perform(.togglePin)
     _ = w.perform(.workspace(7))
     #expect(workspace(of: 2, in: w) == 7)
@@ -1609,6 +1609,24 @@ private func tiles(_ w: World) -> [WindowID: Rect] {
     w.addWindow(window(2, on: M1, app: "VERTO", isDialog: true))
     _ = w.perform(.workspace(2))
     #expect(w.snapshot().placements[2] == .floating(window(2, on: M1).frame))
+}
+
+@Test func dialogJoinsItsFloatingAppWindowWorkspace() {
+    let w = makeWorld()
+    w.addWindow(window(2, on: M1))
+    w.externalFocus(2)
+    let main = window(1, on: M2, app: "VERTO", isDialog: true)
+    w.addWindow(main)
+    let home = w.snapshot().visibleWorkspace[2]!
+    w.externalFocus(1)
+    _ = w.perform(.workspace(6))
+    w.externalFocus(2)
+    w.addWindow(window(3, on: M1, app: "VERTO", isDialog: true))
+    #expect(parkedRect(w.snapshot().placements[3]) != nil)
+    #expect(w.snapshot().focused == 2)
+    w.externalFocus(1)
+    #expect(w.snapshot().visibleWorkspace[2] == home)
+    #expect(w.snapshot().placements[3] == .floating(main.frame))
 }
 
 @Test func refusedSizeBecomesMinimum() {

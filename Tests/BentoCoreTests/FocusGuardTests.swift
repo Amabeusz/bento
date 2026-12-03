@@ -6,8 +6,10 @@ private let rules = [WindowRule(appPattern: "^VERTO$")]
 private let vertoPid: Int32 = 50
 private let editorPid: Int32 = 10
 
-private func refuses(_ input: UserInput?, focusedPid: Int32? = editorPid, window w: WindowInfo = verto, now: Double = 100) -> Bool {
-    refusesFocus(w, pid: vertoPid, focusedPid: focusedPid, rules: rules, lastInput: input, now: now)
+private func refuses(
+    _ input: UserInput?, frontmost: Bool = true, focusedPid: Int32? = editorPid, window w: WindowInfo = verto, now: Double = 100
+) -> Bool {
+    refusesFocus(w, pid: vertoPid, frontmost: frontmost, focusedPid: focusedPid, rules: rules, lastInput: input, now: now)
 }
 
 @Suite struct FocusGuardTests {
@@ -25,6 +27,14 @@ private func refuses(_ input: UserInput?, focusedPid: Int32? = editorPid, window
         #expect(refuses(.click(app: editorPid, at: 99.9)))
         #expect(refuses(.click(app: vertoPid, at: 98.5)))
         #expect(refuses(.command(at: 98.5)))
+    }
+
+    @Test func backgroundAppNeverTakesFocus() {
+        #expect(refuses(.click(app: nil, at: 99.9), frontmost: false))
+        #expect(refuses(.click(app: vertoPid, at: 99.9), frontmost: false))
+        #expect(refuses(.command(at: 99.9), frontmost: false))
+        #expect(refuses(nil, frontmost: false, focusedPid: nil))
+        #expect(!refuses(nil, frontmost: false, focusedPid: vertoPid))
     }
 
     @Test func sameAppOrNoRuleAllows() {
